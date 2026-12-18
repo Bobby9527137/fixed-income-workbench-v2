@@ -1,0 +1,14 @@
+{
+  "id": "issuance-broadcast",
+  "name": "待发行播报 · 地方债/信用债",
+  "tagline": "原始招标表、信用债导出表 → 标准表 + 待发行播报",
+  "group": "一级发行",
+  "priority": "high",
+  "tools": ["bondtable", "listing"],
+  "steps": [
+    {"title": "整理原始表", "tool": "bondtable", "detail": "放入地方债 35 列招标表或信用债 52 列导出表，一键生成标准 11 列结果。"},
+    {"title": "生成待发行播报", "tool": "bondtable", "detail": "切换今日/本周头行，复制待发行播报文本。"},
+    {"title": "整理上市要素", "tool": "listing", "detail": "把任意排版的上市要素文本整理成固定模版。"}
+  ],
+  "outputs": ["标准制表 xlsx", "待发行播报文本", "上市要素文本"]
+}

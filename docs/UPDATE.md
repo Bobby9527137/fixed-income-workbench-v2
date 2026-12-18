@@ -1,0 +1,112 @@
+# 自动更新设计（v2）
+
+## 1. 目标
+
+- **每次访问都能发现更新**：启动时后台检查 + 每次打开/刷新页面触发检查（服务端按间隔节流）+ 手动点击。
+- **不打断使用**：下载与暂存都在后台；当前进程继续运行旧版本，下次启动自动切换。
+- **可验证、可回滚**：SHA-256 校验、zip 路径穿越防护、暂存校验结构、应用前备份 `app/`、失败回滚。
+- **不覆盖用户资产**：只替换 `app/` 与 `VERSION`；`tools.json`、启动器、`~/.fiw2/` 下的数据/设置/用户场景全部保留。
+- **离线安全**：更新失败/断网/404 均不阻塞；只在 `enabled` 且可达时工作。
+
+## 2. Release 约定
+
+| 项 | 约定 |
+|---|---|
+| 仓库 | `Bobby9527137/fixed-income-workbench-v2`（可在 `tools.json.update.repo` / 设置里改） |
+| Tag | `vX.Y.Z`（可带预发布后缀，预发布排在正式版之前） |
+| 更新包 | `fiw2-vX.Y.Z.zip`，内部结构：`app/**` + `VERSION`（可带一层顶层文件夹，打包器会自动兼容） |
+| 校验 | `SHA256SUMS.txt`（`<sha256>  fiw2-vX.Y.Z.zip`）随 Release 一起上传；也支持单个 `*.sha256` 资产或 GitHub asset `digest` 字段 |
+| 版本来源 | 包内 `VERSION` 必须与 tag 数字一致，否则暂存失败 |
+
+生成：
+
+```bash
+python scripts/build_release.py
+# -> dist/fiw2-v0.1.0.zip, dist/SHA256SUMS.txt
+
+gh release create v0.1.0 dist/fiw2-v0.1.0.zip dist/SHA256SUMS.txt \
+  --title "v0.1.0" --notes-file CHANGELOG.md
+```
+
+发布新版本前：更新 `VERSION`、在 `CHANGELOG.md` 记录、跑全套 tests、`build_release.py`、推送 tag/release。
+
+## 3. 检查（`app/updater.py: check_update`）
+
+- 入口：`updater.check_update(force=False, config=None, stage=None)`
+  - `force=True`：忽略节流（设置页按钮 / 启动时 / CLI）；
+  - `force=False`：若 `state.json.checkedAt` 距现在 < `checkIntervalMinutes`（默认 30）则直接返回缓存。
+- 请求：`GET https://api.github.com/repos/<repo>/releases/latest`（`Accept: application/vnd.github+json`，可选 `FIW2_GITHUB_TOKEN` 用于私有库）。
+- 解析：`tag_name` → `latest`；资产按 `tools.json.update.assetGlob`（默认 `fiw2-v*.zip`）匹配，兜底任意 `.zip`；校验值解析顺序：`SHA256SUMS.txt` / `*.sha256` 资产 → asset `digest`。
+- 版本比较：`parse_version` 支持 `v` 前缀、两段/三段版本、预发布（`0.2.0-rc.1 < 0.2.0`）。
+- 状态写入 `~/.fiw2/updates/state.json`：`checkedAt / latest / hasUpdate / assetUrl / sha256 / notes / htmlUrl / error / staged / stagedVersion / current`。
+- 若 `hasUpdate` 且 `autoStage`（默认 true）：自动调用 `stage_update`（下载失败只写 `error`，不影响检查结果）。
+
+## 4. 下载与暂存（`stage_update`）
+
+1. 下载到 `updates/downloads/<ver>-<asset>.part`（上限 200MB，流式写入）。
+2. 计算 SHA-256 与期望值比对；不符 → 删除并报错。
+3. 解压到 `updates/staged/<ver>/`：
+   - 逐个成员校验 `resolve()` 必须位于目标目录内（拒绝 `../`、绝对路径、符号链接类穿越）；
+   - 兼容“顶层单文件夹”布局；
+   - 要求 `app/main.py` 存在；若含 `VERSION` 必须与版本一致。
+4. 写 `updates/pending.json`（version / asset / sha256 / stagedAt）；状态置 `staged=true, stagedVersion`。
+5. 幂等：同一版本已存在有效暂存目录时直接写 pending 返回。
+
+## 5. 应用（`start.py` → `apply_pending_update`）
+
+调用时机：**每次启动、导入 `app` 之前**（`start.py` 使用标准库与旧 `app.updater`，随后清理 `sys.modules['app*']`，确保加载的是新代码）。
+
+1. 读取 `pending.json`；若版本不高于当前 `VERSION` → 删除 pending，返回 `None`。
+2. 校验暂存目录存在 `app/main.py`。
+3. 备份当前 `app/` 到 `updates/backups/app-<oldver>-<timestamp>/`（忽略 `__pycache__`）。
+4. 删除当前 `app/` → 复制暂存 `app/` → 原子写入新 `VERSION`（临时文件 + `os.replace`）。
+5. 任一步异常：用备份恢复 `app/`；重新抛出/记录，不阻断启动（`start.py` 捕获后继续用旧版本）。
+6. 成功：删除 pending；`state.json` 记录 `applied / appliedAt / current`。
+
+回滚：若新版本启动失败，可从 `updates/backups/` 手动恢复（文档化）；自动回滚覆盖应用阶段的失败，不覆盖“启动后运行期崩溃”（后续可加入启动健康看门狗：若首次启动失败自动回退并记录）。
+
+## 6. 触发点（“每次访问就能更新”）
+
+| 时机 | 行为 |
+|---|---|
+| `start.py` 启动 | 应用暂存更新；`run_server` 启动后台线程 `updater.start_background_check()`（若 `checkOnLaunch`，`force=True`，自动暂存） |
+| 每次页面加载完成 | 前端调用 `POST /api/update/check {force:false}`；服务端按 `checkIntervalMinutes` 节流；若发现更新且可暂存则自动下载 |
+| 设置页「检查更新」/ 顶栏/侧栏更新胶囊 | `force:true` 立即检查；完成后刷新 UI 与 Banner |
+| CLI | `python scripts/check_update.py [--json|--apply]` |
+
+前端展示：
+- 顶栏胶囊：`已是最新 vX` / `发现 vX` / `更新 vX 待重启` / `检查异常`（点击触发检查）。
+- 侧栏底栏：同样状态，可点击。
+- 页面顶部 Banner：新版本已暂存提示（含“如何生效？”说明与发布说明链接）；发现新版本但未暂存时显示“正在后台准备”。
+- 设置页：完整开关（总开关/启动检查/页面访问检查/自动暂存/间隔分钟）、状态、检查按钮、Releases 链接。
+
+## 7. 设置（`~/.fiw2/settings.json`）
+
+```json
+{
+  "update": {
+    "enabled": true,
+    "repo": "Bobby9527137/fixed-income-workbench-v2",
+    "checkOnLaunch": true,
+    "checkOnVisit": true,
+    "autoStage": true,
+    "checkIntervalMinutes": 30
+  }
+}
+```
+
+默认值来自 `tools.json.update`；`POST /api/settings` 仅接受白名单字段并做类型/范围校验（`repo` 必须 `owner/name`，间隔 5–1440）。
+
+## 8. 安全与限制
+
+- 公开仓库无需凭据；私有库设置环境变量 `FIW2_GITHUB_TOKEN`（细粒度只读 token 即可）；token 不落盘、不进日志。
+- API 限流（未认证 60 次/小时/IP）由节流 + 缓存前缀避免频繁消耗；失败只记录错误文本。
+- 仅支持 GitHub Releases + zip；离线环境可手动放置 `pending.json` + `staged/` 或使用 `scripts/check_update.py`。
+- 用户若修改了 `app/` 内文件，更新会覆盖（规范：个人定制放 `~/.fiw2/scenarios`、`tools.json`、设置；不要改 `app/`）。
+- macOS 与 Windows 共用同一套 Python 更新逻辑；启动器分别处理（`.command` / `.bat`）；Windows 上替换 `app/` 发生在服务未启动时，不涉及锁定文件问题。
+
+## 9. 验证
+
+- 单元测试：`tests/test_workbench.py` 覆盖版本比较、校验和解析、资产选择、路径穿越拒绝、暂存后应用、旧版本忽略、备份生成。
+- 手工：`scripts/build_release.py` 生成资产；Release 发布后通过 `/api/update/check` 检查到 `latest`；`stage_update` 下载+校验；`apply_pending_update` 应用并保留备份。
+- 真实更新演练（上线后）：发布 `v0.1.1` → 旧实例检查 → 自动下载 → 重启 → 启动器应用 → `VERSION` 更新且备份存在。

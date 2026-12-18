@@ -1,0 +1,14 @@
+{
+  "id": "eod-position-funding",
+  "name": "日终 · 持仓与资金快照",
+  "tagline": "现金流、组合风险与回购资金成本",
+  "group": "资金头寸",
+  "priority": "medium",
+  "tools": ["cashflow", "portfoliorisk", "repo"],
+  "steps": [
+    {"title": "导入持仓表", "tool": "cashflow", "detail": "用持仓 Excel 生成未来付息、兑付与年度现金流。"},
+    {"title": "组合风险快照", "tool": "portfoliorisk", "detail": "加权久期、总 DV01、评级/行业集中度与 ±利率情景。"},
+    {"title": "复核回购/资金", "tool": "repo", "detail": "核对到期金额、实际资金成本、质押券与杠杆。"}
+  ],
+  "outputs": ["现金流/付息日历", "风险快照", "资金成本核对"]
+}

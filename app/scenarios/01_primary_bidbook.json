@@ -1,0 +1,14 @@
+{
+  "id": "primary-bidbook",
+  "name": "一级投标 · 簿记建档",
+  "tagline": "从投标量表截图到标准簿记文案，再到投标统计",
+  "group": "一级发行",
+  "priority": "high",
+  "tools": ["bidbook", "bidstats"],
+  "steps": [
+    {"title": "截取投标量表", "tool": "bidbook", "detail": "从交易群/邮件中截取投标量表格，连同债券文本行一起粘贴。"},
+    {"title": "生成簿记文案", "tool": "bidbook", "detail": "核对简称、期限、区间、规模、评级与边际/全场倍数，生成标准簿记文案。"},
+    {"title": "汇总投标/中标", "tool": "bidstats", "detail": "把本轮投标明细导入统计，得到加权利率、中标量与中标率。"}
+  ],
+  "outputs": ["簿记文案（可直接发群）", "投标/中标统计表"]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "trade-ledger",
+  "name": "交易台账 · 聊天转结构化",
+  "tagline": "聊天记录 → 结构化台账 → Excel 留痕",
+  "group": "二级交易",
+  "priority": "medium",
+  "tools": ["tradeextract", "listing"],
+  "steps": [
+    {"title": "粘贴聊天文本", "tool": "tradeextract", "detail": "把当日成交聊天粘贴进交易要素提取。"},
+    {"title": "核对字段", "tool": "tradeextract", "detail": "核对券码、方向、金额、价格/收益率、日期与对手方。"},
+    {"title": "导出留痕", "tool": "tradeextract", "detail": "导出 Excel 台账并归档到本地数据目录。"}
+  ],
+  "outputs": ["交易台账 Excel", "本地审计日志"]
+}

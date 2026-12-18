@@ -1,0 +1,14 @@
+{
+  "id": "secondary-quote-settlement",
+  "name": "二级交易 · 报价到结算",
+  "tagline": "报价要素、成交台账、结算金额一条线",
+  "group": "二级交易",
+  "priority": "high",
+  "tools": ["quoteline", "tradeextract", "settlementtext"],
+  "steps": [
+    {"title": "生成报价要素", "tool": "quoteline", "detail": "交易行文本 + DM 截图 → 一行标准报价。"},
+    {"title": "提取成交要素", "tool": "tradeextract", "detail": "把成交聊天文本结构化，形成台账并导出 Excel。"},
+    {"title": "生成结算文本", "tool": "settlementtext", "detail": "粘贴询价行与持有期结果，生成带结算金额的成交文本。"}
+  ],
+  "outputs": ["标准报价行", "交易台账 Excel", "成交文本 + 结算金额"]
+}

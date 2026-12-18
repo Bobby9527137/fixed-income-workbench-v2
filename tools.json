@@ -1,0 +1,255 @@
+{
+  "schema": 2,
+  "workbench": {
+    "name": "固收工作台",
+    "title": "固收工作台 · 个人工作空间",
+    "port": 8790
+  },
+  "update": {
+    "enabled": true,
+    "repo": "Bobby9527137/fixed-income-workbench-v2",
+    "assetGlob": "fiw2-v*.zip",
+    "checkOnLaunch": true,
+    "checkOnVisit": true,
+    "autoStage": true,
+    "checkIntervalMinutes": 30
+  },
+  "envs": {
+    "streamlit": {
+      "probe": ["streamlit", "pandas", "openpyxl"],
+      "legacy": [
+        "~/固收工作台/runtime/envs/streamlit",
+        "~/Library/Application Support/固收工作台/runtime/envs/streamlit"
+      ]
+    },
+    "bidbook": {
+      "probe": ["fastapi", "uvicorn", "cv2", "numpy"],
+      "legacy": [
+        "~/固收工作台/runtime/envs/bidbook",
+        "~/Library/Application Support/固收工作台/runtime/envs/bidbook"
+      ]
+    },
+    "toolbox": {
+      "probe": ["openpyxl"],
+      "legacy": [
+        "~/固收工作台/runtime/envs/toolbox",
+        "~/Library/Application Support/固收工作台/runtime/envs/toolbox"
+      ]
+    },
+    "stdlib": {
+      "probe": [],
+      "legacy": [
+        "~/固收工作台/runtime/envs/stdlib",
+        "~/Library/Application Support/固收工作台/runtime/envs/stdlib"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "id": "bondtable",
+      "name": "境内债制表",
+      "en": "Bond Table",
+      "desc": "地方债 / 信用债原始表 → 标准制表 + 待发行播报",
+      "group": "一级发行",
+      "priority": "high",
+      "root": "../境内债制表工具",
+      "kind": "streamlit",
+      "entry": "scripts/app.py",
+      "environment": "streamlit",
+      "port": 8511,
+      "healthPath": "/_stcore/health",
+      "outputs": ["data/输出"]
+    },
+    {
+      "id": "bidbook",
+      "name": "投标簿记提取",
+      "en": "Bid Book",
+      "desc": "投标量表截图 + 债券文本行 → 标准簿记文案",
+      "group": "一级发行",
+      "priority": "high",
+      "root": "../bidbook_tool",
+      "kind": "python-entry",
+      "entry": "app.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "bidbook",
+      "port": 8765,
+      "healthPath": "/",
+      "outputs": []
+    },
+    {
+      "id": "quoteline",
+      "name": "报价要素生成",
+      "en": "Quote Line",
+      "desc": "交易行文本 + DM 截图 → 一行固定格式报价",
+      "group": "二级交易",
+      "priority": "high",
+      "root": "../bidbook_tool",
+      "kind": "python-entry",
+      "entry": "quote_line.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "bidbook",
+      "port": 8766,
+      "healthPath": "/",
+      "outputs": []
+    },
+    {
+      "id": "settlementtext",
+      "name": "结算金额文本输出",
+      "en": "Settlement",
+      "desc": "询价行 + 持有期结果 → 带结算金额的成交文本",
+      "group": "二级交易",
+      "priority": "high",
+      "root": "../结算金额文本输出",
+      "kind": "python-entry",
+      "entry": "app.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "stdlib",
+      "port": 8521,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "tradeextract",
+      "name": "交易要素提取",
+      "en": "Trade Extract",
+      "desc": "交易聊天文本 → 结构化台账 + Excel",
+      "group": "二级交易",
+      "priority": "high",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/trade_extract.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8520,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "listing",
+      "name": "上市要素整理",
+      "en": "Listing",
+      "desc": "任意排版的要素文本 → 固定模版",
+      "group": "一级发行",
+      "priority": "medium",
+      "root": "../上市要素整理",
+      "kind": "python-entry",
+      "entry": "app.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "stdlib",
+      "port": 8513,
+      "healthPath": "/",
+      "outputs": []
+    },
+    {
+      "id": "bidstats",
+      "name": "投标/中标统计",
+      "en": "Bid Stats",
+      "desc": "按债券汇总投标量、加权利率、中标率",
+      "group": "一级发行",
+      "priority": "low",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/bid_stats.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8519,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "bondcalc",
+      "name": "债券计算器",
+      "en": "Bond Calc",
+      "desc": "净价/全价、YTM、久期、凸性、DV01、持有期情景",
+      "group": "分析计算",
+      "priority": "medium",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/bond_calculator.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8514,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "futuresbasis",
+      "name": "国债期货基差",
+      "en": "Futures Basis",
+      "desc": "CTD 基差、净基差、IRR、DV01 对冲手数",
+      "group": "分析计算",
+      "priority": "low",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/futures_basis.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8518,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "repo",
+      "name": "回购/资金计算器",
+      "en": "Repo & Funding",
+      "desc": "质押式回购到期金额、实际资金成本、质押券与杠杆",
+      "group": "资金头寸",
+      "priority": "medium",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/repo_calculator.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8515,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "cashflow",
+      "name": "现金流/付息日历",
+      "en": "Cashflow",
+      "desc": "从持仓表生成未来付息、兑付、应计利息和年度汇总",
+      "group": "资金头寸",
+      "priority": "medium",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/cashflow_calendar.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8516,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "portfoliorisk",
+      "name": "组合风险快照",
+      "en": "Portfolio Risk",
+      "desc": "加权久期、总 DV01、评级/行业集中度、±利率情景",
+      "group": "资金头寸",
+      "priority": "medium",
+      "root": "../固收工具箱",
+      "kind": "python-entry",
+      "entry": "apps/portfolio_risk.py",
+      "args": ["--port", "{port}", "--no-browser"],
+      "environment": "toolbox",
+      "port": 8517,
+      "healthPath": "/api/health",
+      "outputs": []
+    },
+    {
+      "id": "wacc",
+      "name": "WACC 批量计算",
+      "en": "WACC",
+      "desc": "上传表格或手动录入，批量计算加权平均资本成本",
+      "group": "其他工具",
+      "priority": "low",
+      "root": "../wacc-tool",
+      "kind": "streamlit",
+      "entry": "app.py",
+      "environment": "streamlit",
+      "port": 8512,
+      "healthPath": "/_stcore/health",
+      "outputs": []
+    }
+  ]
+}
