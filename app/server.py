@@ -7,6 +7,7 @@ optional GitHub update check.
 
 from __future__ import annotations
 
+import base64
 import datetime as _dt
 import json
 import mimetypes
@@ -22,12 +23,13 @@ from pathlib import Path
 from typing import Any
 
 from . import config as _config
-from . import envs, paths, storage, updater
+from . import envs, native, paths, storage, updater
 from .manager import ToolManager
+from .native import import_table as native_import
 from .providers import provider_summary
 from .scenarios import load_scenarios
 
-MAX_BODY = 1_000_000
+MAX_BODY = 30_000_000
 _LOOPBACK = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
 _MIME = {
@@ -57,6 +59,64 @@ def _platform_name() -> str:
     return "linux"
 
 
+def _safe_name(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\r\n]+', "_", str(name or "output")).strip() or "output"
+
+
+def _save_native_outputs(tool_id: str, result: dict[str, Any]) -> None:
+    """Persist generated files under <FIW2_HOME>/exports and register artifacts."""
+    outputs = result.get("outputs") or []
+    if not outputs:
+        return
+    stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    export_dir = paths.home() / "exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    saved: list[str] = []
+    for out in outputs:
+        try:
+            raw = base64.b64decode(str(out.get("base64") or ""), validate=False)
+            if not raw:
+                continue
+            name = _safe_name(out.get("name") or "output")
+            target = export_dir / f"{stamp}_{name}"
+            n = 1
+            while target.exists():
+                target = export_dir / f"{stamp}_{n}_{name}"
+                n += 1
+            target.write_bytes(raw)
+            storage.artifact_add(tool_id, name, str(target))
+            saved.append(target.name)
+        except Exception:  # noqa: BLE001 - saving an artifact must not break a successful run
+            continue
+    if saved:
+        result["saved"] = saved
+
+
+def _recent_artifacts(limit: int) -> list[dict[str, Any]]:
+    names = {t["id"]: t["name"] for t in native.list_tools()}
+    items: list[dict[str, Any]] = []
+    for row in storage.artifact_list(limit):
+        path = Path(row["path"])
+        try:
+            stat = path.stat()
+            size = stat.st_size
+            mtime = _dt.datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds")
+        except OSError:
+            size = 0
+            mtime = row.get("created_at") or ""
+        items.append({
+            "id": row.get("id"),
+            "name": row.get("title") or path.name,
+            "tool": row.get("tool_id") or "",
+            "toolName": names.get(row.get("tool_id") or "", row.get("tool_id") or ""),
+            "size": size,
+            "mtime": mtime,
+            "createdAt": row.get("created_at") or "",
+            "path": str(path),
+        })
+    return items
+
+
 class AppContext:
     def __init__(self, config: dict[str, Any] | None = None):
         self.config = config if config is not None else _config.load_tools_config()
@@ -82,6 +142,7 @@ class AppContext:
 
     def state(self) -> dict[str, Any]:
         tools = self.manager.state()
+        native_tools = native.list_tools()
         return {
             "name": self.config.get("workbench", {}).get("name", "固收工作台"),
             "title": self.config.get("workbench", {}).get("title", "固收工作台"),
@@ -90,8 +151,11 @@ class AppContext:
             "now": _now(),
             "startedAt": self.started_at,
             "tools": tools,
+            "nativeTools": native_tools,
             "counts": {
-                "tools": len(tools),
+                "tools": len(native_tools),
+                "native": len(native_tools),
+                "legacy": len(tools),
                 "running": sum(1 for t in tools if t.get("status") == "running"),
             },
             "update": self.update_summary(),
@@ -246,17 +310,50 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/files/recent":
                 limit = int((query.get("limit") or ["20"])[0])
-                self._json(200, {"items": ctx.manager.recent_files(limit)})
+                items = _recent_artifacts(limit)
+                if not items:
+                    items = ctx.manager.recent_files(limit)
+                self._json(200, {"items": items})
+                return
+            if path == "/api/native/tools":
+                self._json(200, {"ok": True, "tools": native.list_tools()})
+                return
+            m = re.match(r"^/api/native/tool/([^/]+)/sample$", path)
+            if m:
+                tool_id = urllib.parse.unquote(m.group(1))
+                self._json(200, native.sample_tool(tool_id))
+                return
+            m = re.match(r"^/api/native/tool/([^/]+)$", path)
+            if m:
+                tool_id = urllib.parse.unquote(m.group(1))
+                spec = native.get_tool_spec(tool_id)
+                payload: dict[str, Any] = {"ok": True, "tool": spec, "version": paths.read_version()}
+                if tool_id in ("bidbook", "quoteline"):
+                    try:
+                        from .native import ocr as ocr_engine
+                        info = ocr_engine.resolve()
+                        payload["ocr"] = {"available": bool(info.get("available")), "error": info.get("error", "")}
+                    except Exception as exc:  # noqa: BLE001
+                        payload["ocr"] = {"available": False, "error": str(exc)}
+                self._json(200, payload)
                 return
             if path == "/api/update/status":
                 self._json(200, ctx.update_summary())
                 return
             if path == "/api/settings":
+                ocr_info: dict[str, Any] = {"available": False, "error": ""}
+                try:
+                    from .native import ocr as ocr_engine
+                    info = ocr_engine.resolve()
+                    ocr_info = {"available": bool(info.get("available")), "error": info.get("error", "")}
+                except Exception as exc:  # noqa: BLE001
+                    ocr_info = {"available": False, "error": str(exc)}
                 self._json(200, {
                     "settings": ctx.settings(),
                     "update": ctx.update_summary(),
                     "paths": {"home": str(paths.home()), "data": str(paths.data_dir()), "logs": str(paths.logs_dir())},
                     "envs": envs.env_report(ctx.config),
+                    "native": {"count": len(native.list_tools()), "ocr": ocr_info},
                     "version": paths.read_version(),
                 })
                 return
@@ -286,6 +383,29 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         ctx = self._ctx()
         try:
             body = self._read_json()
+            m = re.match(r"^/api/native/tool/([^/]+)/run$", path)
+            if m:
+                tool_id = urllib.parse.unquote(m.group(1))
+                result = native.run_tool(tool_id, body)
+                if result.get("ok"):
+                    _save_native_outputs(tool_id, result)
+                self._json(200, result)
+                return
+            m = re.match(r"^/api/native/tool/([^/]+)/ocr$", path)
+            if m:
+                tool_id = urllib.parse.unquote(m.group(1))
+                if tool_id != "bidbook":
+                    self._error(404, "该工具不支持截图识别")
+                    return
+                mod = native.get_module("bidbook")
+                images = body.get("images") if isinstance(body.get("images"), list) else []
+                result = mod.ocr_table(images)
+                self._json(200, result)
+                return
+            if path == "/api/native/import":
+                result = native_import.import_from_payload(body)
+                self._json(200, result)
+                return
             m = re.match(r"^/api/tools/([^/]+)/(start|stop)$", path)
             if m:
                 tool_id = urllib.parse.unquote(m.group(1))

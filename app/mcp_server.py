@@ -71,8 +71,31 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_tools",
-        "description": "列出工作台内的 13 个固收工具及其当前运行状态。",
+        "description": "列出工作台内的 13 个 V2 原生固收工具（id、名称、说明、分组）。",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "get_tool_spec",
+        "description": "读取某个原生工具的输入表单 schema、默认值、示例与说明（供构造 run_tool 的 payload）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "string", "description": "工具 id（见 list_tools）"}},
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "run_tool",
+        "description": "运行某个 V2 原生工具并返回结果（指标/表格/文本/提示）。会写入本地 exports 归档；返回中省略文件的 base64 内容。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "description": "工具 id，例如 bondcalc / settlementtext / listing"},
+                "payload": {"type": "object", "description": "符合 get_tool_spec 表单结构的参数对象"},
+            },
+            "required": ["id"],
+            "additionalProperties": False,
+        },
     },
     {
         "name": "start_tool",
@@ -139,13 +162,34 @@ def _tool_call(name: str, args: dict[str, Any]) -> str:
     if name == "workbench_state":
         return json.dumps(_http("GET", "/api/state"), ensure_ascii=False, indent=2)
     if name == "list_tools":
-        state = _http("GET", "/api/state")
-        tools = state.get("tools", []) if isinstance(state, dict) else []
-        slim = [
-            {k: t.get(k) for k in ("id", "name", "desc", "group", "priority", "status", "port", "url", "healthy")}
-            for t in tools
-        ]
+        data = _http("GET", "/api/native/tools")
+        tools = data.get("tools", []) if isinstance(data, dict) else []
+        slim = [{k: t.get(k) for k in ("id", "name", "en", "desc", "group", "priority")} for t in tools]
         return json.dumps(slim, ensure_ascii=False, indent=2)
+    if name == "get_tool_spec":
+        tid = str(args.get("id", "")).strip()
+        if not tid:
+            raise ValueError("缺少 id")
+        data = _http("GET", f"/api/native/tool/{tid}")
+        tool = data.get("tool", data) if isinstance(data, dict) else data
+        if isinstance(tool, dict) and "sample" in tool:
+            tool = {k: v for k, v in tool.items() if k != "sample"}
+        return json.dumps(tool, ensure_ascii=False, indent=2)
+    if name == "run_tool":
+        tid = str(args.get("id", "")).strip()
+        if not tid:
+            raise ValueError("缺少 id")
+        payload = args.get("payload")
+        if not isinstance(payload, dict):
+            payload = {}
+        data = _http("POST", f"/api/native/tool/{tid}/run", payload)
+        if isinstance(data, dict) and isinstance(data.get("outputs"), list):
+            stripped = []
+            for out in data["outputs"]:
+                if isinstance(out, dict):
+                    stripped.append({k: v for k, v in out.items() if k != "base64"})
+            data["outputs"] = stripped
+        return json.dumps(data, ensure_ascii=False, indent=2)
     if name == "start_tool":
         tid = str(args.get("id", "")).strip()
         if not tid:

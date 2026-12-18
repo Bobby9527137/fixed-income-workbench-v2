@@ -1,100 +1,71 @@
-# 验收记录（2026-12-18）
+# 验收记录（v0.2.0 · 2026-12-19）
 
-> 仓库：`Bobby9527137/fixed-income-workbench-v2` ｜ Release：https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/tag/v0.1.0
-> 平台：**macOS 为优先目标，Windows 做全流程实测**（当前工作机为 Windows；macOS 真机运行验收清单见 §3）。
+> 仓库：`Bobby9527137/fixed-income-workbench-v2` ｜ 平台：macOS 为优先目标，Windows 全流程实测（当前工作机为 Windows）；macOS 真机清单见 §4。
 
-## 1. Windows 实测（已完成）
+## 1. v0.2.0 变更要点
 
-### 1.1 自动化
+- 13 个工具全部在 `app/native/` **原生重写**（统一表单/表格/结果/复制/导出交互），前台不再嵌套旧页面、不再启动旧子服务、运行期不依赖旧工具仓库。
+- 新 xlsx 读写层（纯标准库）、表格导入（表头别名映射）、结果指标卡/结果表/文本块/下载组件、产物自动归档。
+- bidbook / quoteline 截图 OCR 改为仓库自带 OCR 桥（RapidOCR 文本框 + 内置表格重建/跨列表头切分）。
+- MCP 桥新增 `get_tool_spec` / `run_tool`，`list_tools` 返回原生工具。
+
+## 2. Windows 实测
+
+### 2.1 自动化
 
 | 项 | 结果 |
 |---|---|
-| `py -3.11 -m unittest discover -s tests -v` | **Ran 23 tests … OK** |
-| `python -m unittest discover -s tests -v`（3.14） | **Ran 23 tests … OK** |
-| `python scripts/audit_platform.py` | **PASSED**（启动器 LF/shebang/python3、bat 纯 ASCII、14 个 py 文件无硬编码盘符、平台守卫、前端离线无外链、tools.json 13 工具路径全部存在） |
-| `python scripts/build_release.py` | 生成 `dist/fiw2-v0.1.0.zip`（58,848 bytes）+ `SHA256SUMS.txt` |
+| `python -m unittest discover -s tests`（3.14） | **Ran 79 tests … OK** |
+| `py -3.11 -m unittest discover -s tests` | **Ran 79 tests … OK** |
+| `python scripts/audit_platform.py` | **PASSED**（新增加 `app/native` 13 工具注册表检查；legacy 目录缺失不再视为问题） |
+| `python scripts/build_release.py` | 生成 `dist/fiw2-v0.2.0.zip` + `SHA256SUMS.txt` |
 
-覆盖范围：配置校验、环境解析、版本比较/校验和/资产选择/路径穿越/暂存应用/备份/旧版本忽略、HTTP 服务（health/state/scenarios/providers/inbox CRUD/Host 校验/静态穿越/日志/工具启停全生命周期）、MCP 协议（initialize/tools/list/notifications/未知方法）、发布构建。
+覆盖：既有 23 条（配置/环境/更新/服务/MCP/发布） + 新 56 条 `tests/test_native.py`：与旧工具基准一致的数值（债券定价、YTM 往返、久期、DV01、持有期、回购、现金流、组合 DV01、期货 IRR、投标统计、交易提取、WACC 多路径/异常行跳过）、结算金额 6 条对照与样例逐字、上市要素样例逐字与乱序排版、境内债制表清洗（日期序列号/时间补零/期限/评级合成/排序/标黄/播报文本）、投标簿记匹配/待定/范围上限/黑名单/时点、报价要素字段与拼装/OCR 字段提取（合成框）、OCR 表格重建（含跨列表头框切分）、xlsx 往返/CSV/导入映射（别名与位置回退）、文件重命名/表字段空行忽略。
 
-### 1.2 服务与真实工具启动
+### 2.2 真实服务与原生工具链路（`http://127.0.0.1:8790`，v0.2.0）
 
-工作台 `python start.py --port 8790 --no-browser` 实测：
+- `GET /api/health` → `{"ok":true,"version":"0.2.0","platform":"windows"}`；`/api/state` nativeTools=13；`/api/native/tools` 13 个。
+- 通过浏览器（Playwright/Chrome，1480×960）实测：
+  - 首页、全部工具（13 张原生卡片）、设置、深色主题：控制台 0 错误；截图见 `tmp/fiw2-native-shots/`（home / tools / bondcalc / bondtable / wacc / bidbook-ocr / bidbook-result / quoteline / settings / bondcalc-dark）。
+  - **债券计算器**：点「示例」自动运行 → 结果指标卡：净价 101.7595、全价 101.8828、应计 0.1233、到期收益率 2.3000%、修正久期 8.7316、未来现金流 10 行；下载按钮可用；结果与旧工具箱基准一致。
+  - **境内债制表**：点「示例」（生成含地方债/信用债两表的 xlsx）→ 2 张标准表（11 列）、2 段待发行播报（地方债/商金债）、4 个输出文件（xlsx×2 + txt×2）。
+  - **WACC**：示例 5 行 → 成功 4 / 跳过 1（缺 Rd），结果表 16 列，指标卡含平均/最低/最高 WACC。
+  - **投标簿记提取（真实 OCR）**：上传旧测试样图 `bidbook_tool/tests/sample_table.png` → 点「识别截图并提取表格」→ 识别 4 行（26武清经开MTN007/008/009、26天津城投CP001），表格可编辑（20 个单元格输入）；填入 4 行债券文本 → 生成 4 行文案，首行：`【1.3-2.3】26武清经开MTN007，2Y，1.5亿，AA+；目前边际1.81%，全场倍数1.77倍，边际倍数2.00倍`，与旧样图期望一致。  
+    - 实测发现并修复：OCR 把两个窄列表头识别成一个跨列文字框，导致「全场倍数」列错位（取成 10.00）；修复为按跨列文字框的字符水平位置切分匹配表头，重测全对（1.81 / 1.77 / 2.00；1.87 / 1.55 / 1.40；1.95 / 2.30 / 3.10；2.15 / 1.20 / 1.00）。
+  - **报价要素生成（真实 OCR）**：交易行文本 + `quoteline/sample.png`（该样图仅有标题条）→ 输出 `3D 012681631.IB 26济南城建SCP004 公募 --/1.80* --/3000w --/-- 昨日中债 -- 票面 -- 3000w`，截图提供代码/简称/公募，交易行提供期限/价格/带量，符合优先级规则。
+- 服务端 OCR 可用性：`/api/native/tool/bidbook` 返回 `ocr.available=true`（本机借用已装 RapidOCR 的旧 `.venv-lite` 解释器；新机器用 `scripts/setup_envs.py --env ocr` 或 `FIW2_OCR_PYTHON`）。
 
-| 检查 | 结果 |
-|---|---|
-| `GET /api/health` | `{"ok":true,"version":"0.1.0","platform":"windows"}` |
-| `GET /api/state` | 13 个工具；版本 0.1.0 |
-| 启动 `listing`（stdlib→当前解释器） | 状态 `running`，端口 8513，健康检查通过 |
-| 启动 `bondcalc`（toolbox→旧版共享 env） | 状态 `running`，端口 8514，健康检查通过 |
-| 启动 `bondtable`（streamlit→境内债制表工具 `.venv`） | 状态 `running`，端口 8511，健康检查 `/_stcore/health` 通过 |
-| 启动 `bidbook`（bidbook→`.venv-lite`） | **发现并修复 bug**：Windows 下 `SO_REUSEADDR` 导致占用端口探测误判为可用 → 启动器改用 `connect_ex + 无 REUSEADDR bind`；修复后自动避开被占端口，8766 启动成功并健康，RapidOCR 已加载 |
-| 停止工具 | `/api/tools/<id>/stop` 后进程终止、状态 `stopped`；`/api/shutdown` 优雅退出并停掉所有子进程 |
+### 2.3 自动更新
 
-> 说明：本机 8765 端口被其它进程占用，工作台自动顺延到 8766 —— 顺延逻辑在真实场景得到验证。
+- v0.1.0 时的真实 Release 检查/下载/SHA-256 校验/暂存已验证；v0.2.0 发布后 `POST /api/update/check` 应返回 `latest=0.2.0, hasUpdate=false, error=null`。
+- 应用/回滚路径由单测覆盖（`test_apply_pending_update_end_to_end` / `test_apply_pending_ignores_older_version` / `test_safe_extract_rejects_traversal`）。
 
-### 1.3 本地 MCP 桥
+## 3. 已知问题 / 后续
 
-用独立 stdio 客户端进程实测：
+1. **macOS 真机运行**尚未在 Mac 上执行（当前工作机为 Windows）——见 §4 清单。
+2. 旧 `.xls` 不支持（提示另存为 `.xlsx`）；xlsx 读取不解析样式/合并单元格。
+3. 截图 OCR 依赖 RapidOCR 模型；无框线表格走文字聚类回退，需要人工在可编辑表格里核对。
+4. WACC 的 Excel 批量导入按「表头别名 + 行转表格」处理，不自动重建旧工具里的多表头/多工作表映射 UI；导入后可在表格里调整。
+5. 场景工作流仍为引导式（打开对应原生工具），未实现自动填充/串联执行。
+6. 终端数据源（Wind/iFinD/Choice/Tushare/AKShare）仍只有协议与能力目录，未实现真实适配器。
 
-- `initialize` → `serverInfo={name: fiw2-workbench, version: 0.1.0}`，`protocolVersion=2025-03-26`
-- `tools/list` → 9 个工具：`workbench_state, list_tools, start_tool, stop_tool, list_scenarios, list_providers, inbox_add, inbox_list, update_check`
-- `tools/call list_tools` → 13 个工具（含状态）
-- `tools/call inbox_add` → 返回新条目 id=1
-
-### 1.4 前端 UI（Playwright / Chromium，1440×920）
-
-已截图并人工检查：概览（浅色/深色）、全部工具、场景工作流、数据与接口、设置、工具工作区（iframe 嵌入真实「上市要素整理」页面）、⌘K 命令面板。
-
-- 控制台错误：`[]`（无 JS 报错）。
-- 视觉：浅/深色变量切换正常；侧栏/顶栏/卡片层级清晰；iframe 工作区与外壳无缝衔接；字体统一为系统栈（PingFang SC / Microsoft YaHei 回退）。
-- 首屏「最近产物」自动读出 `境内债制表工具/data/输出` 的最新 xlsx（13 条）；场景卡片 5 个正常显示。
-- 已知小优化（不阻塞）：全宽下「启动并打开」按钮较醒目；工作区页侧栏运行数不随轮询刷新（仅工具页/首页刷新，属小瑕疵）。
-
-### 1.5 自动更新（对真实 GitHub Release）
-
-- 仓库：`https://github.com/Bobby9527137/fixed-income-workbench-v2`（public，与旧 `fixed-income-workbench` 完全分离）。
-- Release `v0.1.0`：资产 `fiw2-v0.1.0.zip` + `SHA256SUMS.txt`。
-- `POST /api/update/check {"force":true}` → `latest=0.1.0, hasUpdate=false, error=null, asset=fiw2-v0.1.0.zip`。
-- 真实下载演练：`stage_update` 拉取 Release 资产 → SHA-256 与 `SHA256SUMS.txt` 一致（`02949153595e…ff2b`）→ 解压出 `app/main.py` 等 23 个文件 → `staged: true`（演练后清理暂存）。
-- 应用/回滚路径由单测覆盖（`test_apply_pending_update_end_to_end`：旧版 0.1.0 → 新版 0.2.0，备份存在，pending 清除；`test_apply_pending_ignores_older_version`；`test_safe_extract_rejects_traversal`）。
-
-## 2. 已知问题 / 后续
-
-1. **macOS 真机运行**尚未在本机执行（无 Mac 环境）——见 §3 清单，需在 Mac 上跑一遍。
-2. 自动更新只覆盖 `app/` 与 `VERSION`；若未来新增根级文件（如新启动器），需要同步扩大更新包（当前不需要）。
-3. 工作区页侧栏的运行数不实时（见 §1.4）。
-4. 场景工作流 v0.1 是引导式（打开工具/步骤），有待接入 Provider 数据后做自动填充与校验。
-5. 离线 Python 运行时（内置解释器/ wheelhouse）尚未随仓库分发；当前离线要求由“stdlib 后端 + 本地 venv + 可选 wheelhouse 脚本”满足。
-
-## 3. macOS 验收清单（需在 Mac 上执行）
+## 4. macOS 验收清单（需在 Mac 上执行）
 
 ```bash
-# 0. 环境：macOS 11+，Python 3.10+（python3 --version）
 cd fixed-income-workbench-v2
 chmod +x 启动工作台.command
-xattr -dr com.apple.quarantine . 2>/dev/null || true   # 首次被 Gatekeeper 拦截后使用
+xattr -dr com.apple.quarantine . 2>/dev/null || true
 
-# 1. 自动化
-python3 scripts/audit_platform.py                      # 期望 PASSED
-python3 -m unittest discover -s tests -v               # 期望 OK（23 条）
+python3 scripts/audit_platform.py          # 期望 PASSED（原生工具 13 个）
+python3 -m unittest discover -s tests -v   # 期望 OK（79 条）
 
-# 2. 启动工作台
-./启动工作台.command --no-browser
-# 另开终端：
-curl -s http://127.0.0.1:8790/api/health               # 期望 ok
-# 浏览器打开 http://127.0.0.1:8790 ，确认首屏/深色/命令面板/设置页
+./启动工作台.command --no-browser          # 打开 http://127.0.0.1:8790
+# 首页 / 全部工具 / 深色 / 命令面板 / 设置
+# 任选 3 个工具点「示例」：bondcalc、bondtable、wacc —— 检查指标卡/表格/播报/下载
 
-# 3. 工具环境（首次）：建共享 env，或复用同级工具自带 .venv
-python3 scripts/setup_envs.py
-# 启动：listing（stdlib）、bondcalc（toolbox）、bondtable（streamlit）、bidbook（bidbook）
-# 在 UI 里点「启动并打开」，确认 iframe 页正常加载；点停止后进程退出
-
-# 4. 更新：设置页点「检查更新」→ 期望 latest=0.1.0、已是最新；若发布 v0.1.1 则自动暂存并在下次启动生效
+# 可选 OCR（截图识别）：
+python3 scripts/setup_envs.py --env ocr     # 建议 Python 3.11/3.12
+# 重启工作台 → 设置页确认「RapidOCR 可用」→ bidbook 上传样图 → 识别 → 生成（应得 4 行）
 ```
 
-**静态审核结论（已在本机完成，`audit_platform.py` 通过）**：
-- `.command` 为 LF、带 `#!/bin/bash`、使用 `python3`；`.bat` 为纯 ASCII；
-- `app/` 内无硬编码 Windows 盘符；`taskkill` / `CREATE_NO_WINDOW` / `killpg` 均在 `os.name` 分支内；
-- 环境解析同时覆盖 `Scripts/python.exe` 与 `bin/python3`；
-- 前端无外部资源加载；
-- macOS 上还需人工确认：Gatekeeper 首启、系统 Python 版本、Streamlit 在 iframe 中的 WebSocket/剪贴板表现（与 Windows 路径同一套浏览器代码）、`os.killpg` 停止行为。
+静态审核结论（`audit_platform.py` 通过）：`.command` LF+`#!/bin/bash`+python3；`.bat` 纯 ASCII；`app/` 无硬编码盘符；平台守卫存在；前端离线无外链；原生注册表 13 个工具。macOS 还需人工确认：Gatekeeper 首启、系统 Python 版本、OCR 依赖在 arm64 上可安装（requirements/ocr.txt 钉版来自旧 macOS 环境）、中文路径下 exports 归档。

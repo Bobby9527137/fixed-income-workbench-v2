@@ -85,14 +85,29 @@ def check_tools() -> None:
     tools = cfg.get("tools", [])
     if len(tools) != 13:
         problems.append(f"tools.json 工具数量为 {len(tools)}，预期 13")
+    missing_legacy = 0
     for tool in tools:
         root = (ROOT / tool["root"]).resolve()
         if not root.is_dir():
-            problems.append(f"工具 {tool['id']} 目录不存在: {root}")
-        entry = root / tool["entry"]
-        if not entry.is_file():
-            problems.append(f"工具 {tool['id']} 入口不存在: {entry}")
-    notes.append(f"tools.json: {len(tools)} tools; all roots/entries exist (as of {ROOT})")
+            missing_legacy += 1
+    if missing_legacy:
+        notes.append(f"legacy tools.json 中 {missing_legacy} 个旧工具目录不存在（V2 原生运行不依赖）")
+    else:
+        notes.append("legacy tools.json: 13 个旧工具目录均存在（仅兼容保留）")
+    # V2 native tool modules are what actually run
+    native_dir = APP / "native"
+    native_modules = [p.stem for p in native_dir.glob("*.py") if p.stem not in ("__init__", "common", "xlsx", "import_table", "ocr", "ocr_helper")]
+    if len(native_modules) < 13:
+        problems.append(f"app/native 原生工具模块不足 13 个（{len(native_modules)}）")
+    sys.path.insert(0, str(ROOT))
+    try:
+        from app import native as _native  # noqa: WPS433
+        count = len(_native.tool_ids())
+        if count != 13:
+            problems.append(f"原生工具注册表数量为 {count}，预期 13")
+        notes.append(f"native tools: {count} registered in app/native/")
+    except Exception as exc:  # noqa: BLE001
+        problems.append(f"无法加载 app.native 注册表：{exc}")
 
 
 def main() -> int:

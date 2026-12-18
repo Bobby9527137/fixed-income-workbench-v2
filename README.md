@@ -1,26 +1,29 @@
 # 固收工作台 V2
 
-> 独立的新一代个人固收工作台：**保留 13 个既有工具内核（不复制源码）**，重做统一外壳与视觉标准，新增本地收件箱、数据源能力目录、场景工作流、本地 MCP 桥与完整的自动更新链路。
+> **13 个固收工具全部在 V2 内原生重写**：同一套设计系统、同一套表单/表格/结果/导出交互，不再嵌套旧工具页面、不再启动旧子服务、不再依赖旧工具仓库即可运行。
 >
-> 与旧仓库 `fixed-income-workbench`（v0.3.0）**完全分离**：新仓库、新版本线、新架构；可继续升级，不受旧代码约束。
+> 仓库：`Bobby9527137/fixed-income-workbench-v2`（与旧 `fixed-income-workbench` 完全分离）
 
-![platform](https://img.shields.io/badge/platform-macOS%20first%20%7C%20Windows%20verified-blue) ![python](https://img.shields.io/badge/python-3.10%2B%20stdlib%20backend-3776AB) ![license](https://img.shields.io/badge/license-MIT-green)
+![platform](https://img.shields.io/badge/platform-macOS%20first%20%7C%20Windows%20verified-blue) ![python](https://img.shields.io/badge/python-3.10%2B%20stdlib-3776AB) ![license](https://img.shields.io/badge/license-MIT-green)
 
 ---
 
-## 这个工作台是什么
+## 它是什么
 
-- **统一入口**：13 个固收工具（境内债制表、投标簿记提取、报价要素生成、结算金额文本输出、交易要素提取、上市要素整理、投标/中标统计、债券计算器、国债期货基差、回购/资金计算器、现金流/付息日历、组合风险快照、WACC）统一启停、统一窗口、统一字体与配色。
-- **保留内核**：工具仍是同级目录下的原有仓库（`../境内债制表工具` 等），本仓库**不复制、不改写**它们的业务代码；通过子进程 + 健康检查接入。
-- **新增能力**：
-  - **本地收件箱**（SQLite）：先把询价行、聊天记录、公告片段收进来，后续场景/适配器直接消费；只在本机。
-  - **场景工作流**：声明式 JSON 场景包（一级投标簿记、二级报价→成交→结算、日终持仓/资金、待发行播报、交易台账）。
-  - **数据源能力目录**：Wind / iFinD / Choice / Tushare / AKShare / 公开披露 / 内部 API 的可用状态、能力与接入说明（自动探测，不联网）。
-  - **Provider 抽象**：`BondInfoProvider` / `MarketDataProvider` / `IssuanceProvider` / `PositionProvider` 接口已定义，接入终端只需新增适配器。
-  - **本地 MCP 桥**：`python -m app.mcp_server`，把工作台状态、工具启停、场景、收件箱等能力暴露给支持 MCP 的客户端（DSH 等）。
-  - **自动更新**：启动 / 每次页面访问（节流）/ 手动检查 GitHub Releases → 下载 → **SHA-256 校验** → 暂存 → 下次启动由稳定启动器原子应用（失败自动回滚，保留上一版备份）。
-  - **统一设计系统**：参考飞书 / Apple 工作软件——克制的浅色与深色主题、统一图标/字体/间距/圆角、侧栏 + 顶栏 + 卡片化布局、⌘K 命令面板、状态胶囊、骨架加载、Toast 提示。
-- **离线优先**：后端仅 Python 标准库，前端无框架无 CDN 无网络字体；断网时除更新检查外一切可用，更新失败不影响使用。
+- **原生 13 工具**（`app/native/`，纯 Python 标准库，统一 UI）：
+  - 一级发行：境内债制表、投标簿记提取、上市要素整理
+  - 二级交易：报价要素生成、结算金额文本输出、交易要素提取
+  - 资金头寸：回购/资金计算器、现金流/付息日历
+  - 分析计算：债券计算器、国债期货基差、组合风险快照、投标/中标统计、WACC 批量计算
+- **统一外壳与原生工具页**：飞书/Apple 风格设计系统（浅色/深色、侧栏+顶栏、卡片、⌘K 命令面板、Toast、响应式）；每个工具是同一套表单 → 结果指标 → 结果表格 → 文本输出 → 下载的交互，无 iframe。
+- **离线优先**：后端仅 Python 标准库，前端无框架/无 CDN/无网络字体；除更新检查外不发起外部网络请求。
+- **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、场景工作流（5 个内置场景包，支持用户自定义场景）。
+- **数据源预留**：Wind / iFinD / Choice / Tushare / AKShare / 公开披露 / 公司内部 API 的 Provider 协议与能力目录（调研见 docs/TERMINAL_API_RESEARCH.md）。
+- **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，供 DSH 等 MCP 客户端调用。
+- **自动更新**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → 下次启动原子应用（备份 + 回滚）。
+- **可选 OCR**：投标簿记 / 报价要素的截图识别使用仓库自带的 OCR 桥（RapidOCR 文本框 + 内置表格重建）；OCR 环境可选安装，未安装时文本/表格路径照常可用。
+
+> 旧工具仓库（`../境内债制表工具`、`../bidbook_tool` 等）保持原样、仅作参考；V2 运行不再需要它们。旧版 `tools.json` + `app/manager.py` 子服务能力仅作兼容保留，前台不再使用。
 
 ---
 
@@ -28,43 +31,54 @@
 
 ### macOS（优先平台）
 
-1. 双击 `启动工作台.command`（首次可能被 Gatekeeper 拦截：右键 → 打开 → 再点「打开」；或在终端 `chmod +x 启动工作台.command`）。
-2. 浏览器打开 `http://127.0.0.1:8790/`（默认端口；被占会自动顺延）。
-3. 首次使用建议先创建共享 Python 环境（可选；若机器上已有旧版 `~/固收工作台/runtime/envs` 或工具自带的 `.venv`，会自动复用）：
+1. 双击 `启动工作台.command`（首次可能被 Gatekeeper 拦截：右键 → 打开 → 再点「打开」）。
+2. 浏览器打开 `http://127.0.0.1:8790/`。
+3. 可选：安装 OCR 环境（用于截图识别）：
    ```bash
-   python3 scripts/setup_envs.py
+   python3 scripts/setup_envs.py --env ocr    # 建议 Python 3.11 / 3.12
    ```
 
 ### Windows（已验证）
 
-1. 双击 `启动工作台.bat`（纯 ASCII 启动器，自动找 `py -3.11` / `py` / `python`）。
+1. 双击 `启动工作台.bat`（自动找 `py -3.11` / `py` / `python`）。
 2. 浏览器打开 `http://127.0.0.1:8790/`。
-3. 需要新建共享环境时：`py -3.11 scripts/setup_envs.py`。
+3. 可选：`py -3.11 scripts/setup_envs.py --env ocr`
 
 ### 命令行
 
 ```bash
-python start.py                # 应用暂存更新 → 启动并打开浏览器
+python start.py                      # 应用暂存更新 → 启动并打开浏览器
 python start.py --port 8790 --no-browser
 python -m app.main --version
 ```
 
+`FIW2_HOME` 可覆盖用户数据目录（默认 `~/.fiw2`）。
+
 ---
 
-## 工具环境（Python 解释器）解析顺序
+## 13 个原生工具说明
 
-每个工具需要自己的 Python 环境（`streamlit` / `bidbook` / `toolbox` / `stdlib`）。解析顺序：
+| id | 名称 | 主要输入 | 主要输出 |
+|---|---|---|---|
+| `bondtable` | 境内债制表 | 地方债（35 列）/ 信用债（52 列）原始 Excel | 两类标准 11 列表 xlsx + 今日/本周待发行播报 |
+| `bidbook` | 投标簿记提取 | 投标量表截图（可选）+ 债券文本行 + 边际数据（可选） | 标准簿记文案 + 逐行匹配明细 |
+| `quoteline` | 报价要素生成 | 交易行文本 + DM 截图（可选） | 一行固定格式报价 + 字段来源 |
+| `settlementtext` | 结算金额文本输出 | 询价行 + 万得持有期「买入总额」结果 | 带结算金额的成交文本 |
+| `tradeextract` | 交易要素提取 | 交易聊天文本（一行一笔） | 结构化台账 + Excel |
+| `listing` | 上市要素整理 | 任意排版的上市要素文本 | 固定模版文本 + 识别字段表 |
+| `bidstats` | 投标/中标统计 | 投标明细表 | 按债券汇总：加权量/利率/中标率 |
+| `bondcalc` | 债券计算器 | 条款、收益率或净价、持仓/情景 | 净价/全价/应计、YTM、久期、凸性、DV01、持有期情景、现金流 |
+| `futuresbasis` | 国债期货基差 | CTD 净价/应计、CF、期货价、资金利率 | 发票价、基差、净基差、IRR、DV01、对冲手数 |
+| `repo` | 回购/资金计算器 | 本金、利率、起止日、费用、质押率 | 到期金额、实际年化成本、质押券、杠杆 |
+| `cashflow` | 现金流/付息日历 | 持仓表（可 Excel/CSV 导入） | 未来付息/兑付明细 + 年度汇总 |
+| `portfoliorisk` | 组合风险快照 | 持仓市值/久期/评级/行业 | 加权久期、总 DV01、集中度分布、利率情景 |
+| `wacc` | WACC 批量计算 | 表格录入或 Excel/CSV 导入 | 批量 WACC、跳过样本及原因、xlsx/csv 导出 |
 
-1. 环境变量 `FIW2_PY_<ENV>`（如 `FIW2_PY_STREAMLIT=/path/to/python`）
-2. `tools.json` 中该工具的 `python` 覆盖
-3. 本安装共享环境：`<FIW2_HOME>/runtime/envs/<env>/`
-4. 工具目录内自带 venv：`.venv` / `.venv-lite`
-5. `tools.json` 中配置的旧版环境（`~/固收工作台/runtime/envs/<env>` 等）
-6. 仅 `stdlib` 环境：回退到运行本工作台的 Python
+**表格导入**：所有可导入字段支持 `.xlsx` / `.csv`，自动按表头别名匹配列并定位表头行；匹配失败时按列顺序导入并提示核对。
 
-依赖定义在 `requirements/*.txt`（与原工具版本钉版一致）。完整离线交付时可在构建机预先下载 wheelhouse，再用 `scripts/setup_envs.py --find-links <dir>` 离线安装（见 `docs/ENV.md`）。
+**WACC 说明**：`WACC = (E/V)×Re + (D/V)×Rd×(1−Tc)`；Re 可由 `Rf + β×ERP` 计算；只给 D/E 时按 E=1；利率/税费率支持自动/百分比/小数三种解读方式。
 
-> 用户数据（日志、数据库、更新、设置）默认位于 `~/.fiw2/`，可用 `FIW2_HOME` 覆盖。
+**投标簿记规则**：一行一只、一个不少；缺数写「待定」；17:30/17:40/17:50 → 目前边际，18:00 → 最终边际；匹配是一对一（阈值默认 0.90）；数值优先级：手工修改 > 截图 > 边际数据文本。
 
 ---
 
@@ -72,113 +86,73 @@ python -m app.main --version
 
 ```
 fixed-income-workbench-v2/
-├── start.py                 # 稳定启动器：应用暂存更新 → 导入 app.main
-├── 启动工作台.command        # macOS 双击入口
-├── 启动工作台.bat            # Windows 双击入口（ASCII）
-├── VERSION                  # 版本号（更新比较依据）
-├── tools.json               # 13 个工具目录（用户可编辑；更新不覆盖）
-├── app/                     # 应用代码（更新时整体替换；用户自定义放 ~/.fiw2）
-│   ├── main.py              # CLI 入口
-│   ├── server.py            # 本地 HTTP 服务（Host/Origin 校验、API、静态资源）
-│   ├── manager.py           # 工具进程生命周期、端口、健康检查、日志
-│   ├── envs.py              # Python 环境解析
-│   ├── config.py            # tools.json 校验 + 设置读写
-│   ├── paths.py             # 路径与版本
-│   ├── storage.py           # SQLite 本地台账（收件箱/审计/主数据 stub）
-│   ├── updater.py           # 检查/下载/校验/暂存/应用/回滚
-│   ├── mcp_server.py        # stdio MCP 桥（JSON-RPC 2.0）
-│   ├── providers/           # Provider 协议 + 数据源能力注册表
-│   ├── scenarios/           # 场景包 JSON（另有 ~/.fiw2/scenarios 用户包）
-│   └── web/                 # 原生前端：index.html / assets/style.css / assets/app.js
-├── scripts/
-│   ├── build_release.py     # 生成 dist/fiw2-v<ver>.zip + SHA256SUMS.txt
-│   ├── check_update.py      # 命令行检查/应用更新
-│   ├── setup_envs.py        # 创建 runtime/envs 共享环境（可离线）
-│   └── audit_platform.py    # 跨平台代码审计（macOS/Windows 假设检查）
-├── tests/                   # unittest（23 条，覆盖配置/环境/更新/服务/MCP/发布）
-├── requirements/            # 钉版依赖（4 个环境）
-└── docs/                    # 架构 / 更新 / 终端调研 / 验收 / 环境
+├── start.py / 启动工作台.command / 启动工作台.bat
+├── VERSION / tools.json
+├── app/
+│   ├── server.py            # 本地 HTTP API + 静态资源
+│   ├── storage.py / updater.py / mcp_server.py / paths.py / config.py / envs.py / manager.py(legacy)
+│   ├── native/              # ★ V2 原生工具层（13 个工具 + OCR + xlsx + import）
+│   │   ├── bondcalc.py repo.py futures.py cashflow.py portfolio.py bidstats.py trade.py
+│   │   ├── settlement.py listing.py wacc.py bondtable.py bidbook.py quoteline.py
+│   │   ├── xlsx.py common.py import_table.py ocr.py ocr_helper.py bondtable_mapping.json
+│   ├── providers/           # Provider 协议与数据源能力目录
+│   ├── scenarios/           # 场景工作流 JSON
+│   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
+├── scripts/                 # build_release / check_update / setup_envs / audit_platform
+├── tests/                   # 79 条 unittest（test_workbench.py + test_native.py）
+├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
+└── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV
 ```
 
 ---
 
-## HTTP API（本机）
+## HTTP API（本机 127.0.0.1）
 
 | Method | Path | 说明 |
 |---|---|---|
-| GET | `/api/health` | 健康检查 |
-| GET | `/api/state` | 工作台状态、13 工具运行状态、更新摘要 |
-| GET | `/api/scenarios` | 场景工作流列表 |
-| GET | `/api/providers` | 数据源能力清单（含状态/平台） |
-| GET/POST | `/api/inbox` | 本地收件箱列表 / 新增 |
-| DELETE | `/api/inbox/{id}` | 删除收件箱条目 |
-| GET | `/api/files/recent` | 最近产物 |
-| GET | `/api/settings`；POST | 读取 / 保存更新设置（白名单字段） |
-| POST | `/api/tools/{id}/start|stop` | 启动 / 停止工具 |
-| POST | `/api/tools/stop-all` | 停止全部工具 |
-| GET | `/api/tools/{id}/logs?tail=200` | 日志尾部 |
-| POST | `/api/update/check` | 检查更新 `{force}` |
-| GET | `/api/update/status` | 更新状态 |
-| POST | `/api/shutdown` | 优雅退出 |
+| GET | `/api/health`, `/api/state` | 健康/状态（含 nativeTools 13 项） |
+| GET | `/api/native/tools` | 原生工具列表 |
+| GET | `/api/native/tool/{id}` | 工具表单 schema、默认值、示例、OCR 可用性 |
+| GET | `/api/native/tool/{id}/sample` | 示例 payload |
+| POST | `/api/native/tool/{id}/run` | 运行原生工具；文件结果归档到 `~/.fiw2/exports/` |
+| POST | `/api/native/tool/bidbook/ocr` | 投标表截图 → OCR 表格行 |
+| POST | `/api/native/import` | Excel/CSV → 表格字段数据行 |
+| GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 场景 / 数据源 / 最近产物 |
+| GET/POST/DELETE | `/api/inbox` | 本地收件箱 |
+| GET/POST | `/api/settings` | 更新设置与运行信息（含 OCR 状态） |
+| POST | `/api/update/check` | 检查更新（启动/页面访问/手动触发） |
+| GET/POST | `/api/state` 等旧 `/api/tools/*` | 兼容保留的旧子服务管理接口 |
 
-只绑定 `127.0.0.1`；校验 Host/Origin 为回环地址；无 CORS；无重定向。
+Host/Origin 仅接受回环地址；无 CORS；MAX_BODY 30MB（上传 Excel/截图）。
 
 ---
 
 ## MCP 桥
 
-工作台启动后：
-
 ```bash
-python -m app.mcp_server          # cwd = 本仓库根目录；或 FIW2_URL=http://127.0.0.1:8790
+python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ```
 
-stdio JSON-RPC（MCP 2025-03-26 风格），已提供工具：`workbench_state`、`list_tools`、`start_tool`、`stop_tool`、`list_scenarios`、`list_providers`、`inbox_add`、`inbox_list`、`update_check`。  
-后续终端数据适配器可继续以 MCP tool 形式暴露（如 `market_data_query`）。
-
----
-
-## 自动更新（概要）
-
-- 约定：Release tag `vX.Y.Z`，资产 `fiw2-vX.Y.Z.zip`（内容：`app/**` + `VERSION`）与 `SHA256SUMS.txt`。
-- 检查时机：启动时（后台）、每次页面访问（服务端按 `checkIntervalMinutes` 节流）、设置页/侧栏手动点击。
-- 发现新版本 → 自动下载（可关）→ **校验 SHA-256** → 安全解压到 `~/.fiw2/updates/staged/<ver>/` → 写 `pending.json` → 界面提示「重启生效」。
-- 下次启动：`start.py` 在导入应用前调用 `apply_pending_update()`：备份当前 `app/` → 替换为新版本 → 写入新 `VERSION`；任何异常自动回滚；`tools.json`、启动器、用户数据不会被覆盖。
-- 详细设计与发布步骤见 `docs/UPDATE.md`。
-
----
-
-## 终端与数据接口
-
-无账号时的当前路线：手工输入 / Excel / 截图 / 收件箱 + 13 个工具内核。  
-终端调研（Wind / iFinD / Choice / Tushare / AKShare / 公开披露 / 公司内部）及接入后的能力预设见 **[docs/TERMINAL_API_RESEARCH.md](docs/TERMINAL_API_RESEARCH.md)**。
+工具：`workbench_state`、`list_tools`（13 原生工具）、`get_tool_spec`、`run_tool`、`start_tool`/`stop_tool`（兼容旧子服务）、`list_scenarios`、`list_providers`、`inbox_add`、`inbox_list`、`update_check`。`run_tool` 返回结果会省略 base64 文件内容（本地已归档）。
 
 ---
 
 ## 测试与发布
 
 ```bash
-# 单元 + 集成（Windows 用 py -3.11 / macOS 用 python3）
-python -m unittest discover -s tests -v
-
-# 跨平台代码审计
-python scripts/audit_platform.py
-
-# 生成发布资产
-python scripts/build_release.py
-# 发布（示例）
-gh release create v0.1.0 dist/fiw2-v0.1.0.zip dist/SHA256SUMS.txt --title "v0.1.0" --notes-file …
+python -m unittest discover -s tests -v       # 79 条：服务/更新/原生工具
+python scripts/audit_platform.py              # 跨平台静态审计
+python scripts/build_release.py               # dist/fiw2-v0.2.0.zip + SHA256SUMS.txt
+gh release create v0.2.0 dist/fiw2-v0.2.0.zip dist/SHA256SUMS.txt --title "v0.2.0" --notes-file CHANGELOG.md
 ```
-
----
 
 ## 文档
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 分层、模块、API、数据模型、安全模型
-- [docs/UPDATE.md](docs/UPDATE.md) — 自动更新设计、发布流程、回滚
-- [docs/TERMINAL_API_RESEARCH.md](docs/TERMINAL_API_RESEARCH.md) — 金融终端 API/MCP 调研与预设
-- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — Windows 实测记录 + macOS 审核清单
-- [docs/ENV.md](docs/ENV.md) — 环境与离线部署
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 分层、原生工具层、API、安全模型
+- [docs/UPDATE.md](docs/UPDATE.md) — 自动更新设计
+- [docs/TERMINAL_API_RESEARCH.md](docs/TERMINAL_API_RESEARCH.md) — 金融终端 API/MCP 调研
+- [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — Windows 实测 + macOS 清单
+- [docs/ENV.md](docs/ENV.md) — 环境与离线部署（OCR 可选环境）
 
 ## 许可
 

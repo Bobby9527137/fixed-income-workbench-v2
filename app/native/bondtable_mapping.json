@@ -1,0 +1,61 @@
+{
+  "config_version": "0.10",
+  "bond_types": {
+    "地方债": {
+      "source_headers": [
+        "招标日", "招标时间", "招标场所", "债券代码", "债券简称", "类型", "性质", "期限", "发行量(亿元)",
+        "中标利率", "首发票面", "相似二级券", "相似二级剩余期限", "相似二级估值", "一二级利差(BP)",
+        "中债5日均值(%)", "财政部5日均值(%)", "加点(bp)", "中债国债利差(bp)", "财政部国债利差(bp)",
+        "投标下限(%)", "投标上限(%)", "手续费(%)", "承销费(BP)", "综合收益率(%)",
+        "缴款日", "上市日", "全场倍数", "边际倍数", "参考久期", "承销团", "募集资金用途", "债券全称",
+        "到期日", "区域名称"
+      ],
+      "target_headers": ["发行日", "发行时间", "招标系统", "债券代码", "债券简称", "性质", "专项", "期限", "发行量(亿)", "缴款日", "上市日"],
+      "column_mapping": {
+        "发行日": {"source": "招标日", "transform": "date_normalize"},
+        "发行时间": {"source": "招标时间", "transform": "time_normalize"},
+        "招标系统": {"source": "招标场所", "transform": null},
+        "债券代码": {"source": "债券代码", "transform": "keep_text"},
+        "债券简称": {"source": "债券简称", "transform": null},
+        "性质": {"source": "性质", "transform": null},
+        "专项": {"source": "类型", "transform": null},
+        "期限": {"source": "期限", "transform": "period_y"},
+        "发行量(亿)": {"source": "发行量(亿元)", "transform": null},
+        "缴款日": {"source": "缴款日", "transform": "date_normalize"},
+        "上市日": {"source": "上市日", "transform": "date_normalize"}
+      },
+      "row_highlight": {
+        "match_column": "债券简称",
+        "keywords": ["贵州", "陕西", "江西", "西藏"],
+        "fill_color": "FFFF00"
+      },
+      "row_order": {"sort_by": "发行日"}
+    },
+    "信用债": {
+      "source_headers": [
+        "债券简称", "截标时间", "债券代码", "发行期限", "计划发行(亿)", "实际发行(亿)", "投标区间(%)",
+        "票面利率(%)", "国债利差(bp)", "新债预测", "相似二级券", "相似二级剩余期限", "相似二级估值",
+        "相似二级bid/ofr", "发行人", "发行人流动性", "发行起始日", "招标时间", "最新边际", "起息日",
+        "全场倍数", "边际倍数", "YY评分", "yy定价", "主体评级", "债项评级", "区域", "募集资金用途",
+        "主承销商", "担保人", "债券类型", "发行人类型", "交易市场", "债券全称", "募集方式",
+        "实际到期日", "到期日休市情况", "上市日", "公告日", "缴款日", "板块分类", "DM评分",
+        "DM一级行业", "DM二级行业", "DM三级行业", "申万行业", "行权日", "是否有担保", "条款",
+        "偿付顺序", "发行截止日", "团费(%)"
+      ],
+      "target_headers": ["截标时间", "发行日", "债券简称", "期限", "发行量(亿)", "申购区间", "主/债评级", "发行人", "YY评级", "缴款日", "公告日"],
+      "column_mapping": {
+        "截标时间": {"source": "截标时间", "transform": "deadline_normalize"},
+        "发行日": {"source": "发行起始日", "transform": "date_normalize"},
+        "债券简称": {"source": "债券简称", "transform": null},
+        "期限": {"source": "发行期限", "transform": "period_y"},
+        "发行量(亿)": {"sources": ["实际发行(亿)", "计划发行(亿)"], "transform": "first_nonempty"},
+        "申购区间": {"source": "投标区间(%)", "transform": null},
+        "主/债评级": {"sources": ["主体评级", "债项评级"], "transform": "rating_compose"},
+        "发行人": {"source": "发行人", "transform": null},
+        "YY评级": {"source": "YY评分", "transform": null},
+        "缴款日": {"source": "缴款日", "transform": "date_normalize"},
+        "公告日": {"source": "公告日", "transform": "date_normalize"}
+      }
+    }
+  }
+}

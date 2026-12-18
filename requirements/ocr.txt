@@ -1,0 +1,7 @@
+# Optional OCR environment for V2 native tools (screenshot recognition in bidbook / quoteline).
+# Recommended Python 3.11 or 3.12 (onnxruntime wheels may lag for newer versions).
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.17.3
+opencv-python==4.10.0.84
+numpy==1.26.4
+pillow==11.3.0

@@ -134,6 +134,28 @@ def inbox_delete(item_id: int) -> bool:
         return cur.rowcount > 0
 
 
+def artifact_add(tool_id: str, title: str, path: str) -> int:
+    init_db()
+    with closing(connect()) as conn:
+        cur = conn.execute(
+            "INSERT INTO artifacts(created_at, tool_id, title, path) VALUES(?, ?, ?, ?)",
+            (_now(), tool_id, title, path),
+        )
+        artifact_id = int(cur.lastrowid)
+        conn.commit()
+    return artifact_id
+
+
+def artifact_list(limit: int = 20) -> list[dict[str, Any]]:
+    init_db()
+    limit = max(1, min(int(limit), 100))
+    with closing(connect()) as conn:
+        rows = conn.execute(
+            "SELECT * FROM artifacts ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def stats() -> dict[str, Any]:
     init_db()
     counts = {}
@@ -144,5 +166,6 @@ def stats() -> dict[str, Any]:
 
 
 __all__ = [
-    "init_db", "audit", "inbox_add", "inbox_get", "inbox_list", "inbox_delete", "stats",
+    "init_db", "audit", "inbox_add", "inbox_get", "inbox_list", "inbox_delete",
+    "artifact_add", "artifact_list", "stats",
 ]

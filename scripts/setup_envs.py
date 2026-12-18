@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from app import paths  # noqa: E402
 
 REQ_BY_ENV = {
+    "ocr": "requirements/ocr.txt",
     "stdlib": "requirements/stdlib.txt",
     "toolbox": "requirements/toolbox.txt",
     "streamlit": "requirements/streamlit.txt",
@@ -50,12 +51,13 @@ def create_env(env: str, python: str, find_links: str | None) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--env", action="append", choices=sorted(REQ_BY_ENV), help="只建指定环境（可重复）")
-    parser.add_argument("--python", default=sys.executable, help="用于创建 venv 的 Python")
+    parser.add_argument("--env", action="append", choices=sorted(REQ_BY_ENV),
+                        help="只建指定环境（可重复）；V2 原生工具只需 OCR 可选环境")
+    parser.add_argument("--python", default=sys.executable, help="用于创建 venv 的 Python（ocr 建议 3.11/3.12）")
     parser.add_argument("--find-links", default=None, help="离线 wheelhouse 目录（与 --no-index 一起使用）")
     args = parser.parse_args()
     paths.ensure_dirs()
-    envs = args.env or ["stdlib", "toolbox", "streamlit", "bidbook"]
+    envs = args.env or ["ocr"]
     for env in envs:
         create_env(env, args.python, args.find_links)
     return 0
