@@ -1,6 +1,32 @@
-# 验收记录（v0.2.0 · 2026-12-19）
+# 验收记录
 
-> 仓库：`Bobby9527137/fixed-income-workbench-v2` ｜ 平台：macOS 为优先目标，Windows 全流程实测（当前工作机为 Windows）；macOS 真机清单见 §4。
+> 仓库：`Bobby9527137/fixed-income-workbench-v2` ｜ 平台：macOS 为优先目标，Windows 全流程实测（当前工作机为 Windows）。
+
+## v0.3.0（2026-12-19）— 数据源适配器 · 场景演练 · 跨平台 CI
+
+### 自动化与 CI
+
+- **GitHub Actions CI（run 50415185058，main 分支）全部成功**：
+  - `macos-latest · Python 3.11`：✓ 103 条单测、平台审计、`scripts/smoke_server.py`（临时 FIW2_HOME 启动真实服务、13 个原生工具、运行 6 个工具）、macOS 启动器检查（`bash -n 启动工作台.command` 与 `PATH` 注入后 `./启动工作台.command --version`）。
+  - `windows-latest · Python 3.11`：✓ 同上（103 条单测、审计、服务烟测、启动器检查）。
+  - 首次 CI（run 50414848558）macOS 成功、Windows 失败：`scripts/audit_platform.py` 在 cp1252 控制台打印中文导致 `UnicodeEncodeError`。修复：`scripts/{audit_platform,build_release,check_update,setup_envs,smoke_server}.py` 启动时把 stdout/stderr 重配为 UTF-8（`errors="replace"`），并在 ci.yml 顶层设 `PYTHONIOENCODING: utf-8`；重跑全绿。
+- 本地 Windows：Python 3.14 与 3.11 均 `Ran 103 tests … OK`；`audit_platform.py` PASSED；`smoke_server.py` SMOKE OK。
+- 新测试：`tests/test_providers.py` 24 条（假传输/假 SDK，无真实网络）：Tushare 字段映射/错误码/缺 token/raw、iFinD token 交换与 access_token 头/raw/上游错误码/缺 refresh_token、WindPy 要素/快照/历史/ErrorCode、Choice 要素/快照/错误、AKShare 收益率曲线/raw/未知函数、注册表分发与不支持来源的失败结果。
+- 浏览器实测（Playwright/Chrome，1480×960，服务 v0.3.0）：首页场景卡「开始」→ 自动完成 3/3 步（bidbook 两步共用同一工具仅运行一次、bidstats），打开第一步显示结果与场景步骤条；步骤可点击切换；「退出演练」后步骤条消失；控制台 0 错误。截图：`tmp/fiw2-native-shots/scenario-rehearsal.png`、`scenario-step2.png`、`data.png`。
+- `/api/providers`：5 个适配器暴露 `queryable=true` 与 `actions`；当前本机无凭据时状态：`tushare`/`ifind_http`=needs_auth，`wind_sdk`/`choice_api`/`akshare`=not_installed。
+- `/api/providers/query` 实测错误路径：`manual` → 「没有可调用的适配器」；`tushare` 缺 token → 「未配置 TUSHARE_TOKEN」；`ifind_http` 不支持的动作 → 列出可用动作。返回结构 `{ok:false, error}`，未伪造数据。
+
+### 本轮仍未验证 / 后续
+
+1. 数据源适配器的**真实联网调用**（Tushare 账户、iFinD refresh token、Wind/Choice 终端、akshare 安装）未在本机执行——无账号/终端。代码路径已用假传输/假 SDK 锁定；真实调用需用户在本机配好环境变量后，通过设置/API/MCP 验证返回字段。
+2. macOS 的**人工 UI 走查**仍建议在 Mac 上按 §4 清单点一遍（CI 已覆盖 macOS 运行时、单测、服务烟测与 `.command` 启动器 `--version`，但未在 macOS 上跑浏览器 UI）。
+3. 旧 `.xls` 不支持；场景演练使用内置示例，不代表真实取数或跨工具数据换算。
+
+---
+
+## v0.2.0（2026-12-19）
+
+> 平台：macOS 为优先目标，Windows 全流程实测（当前工作机为 Windows）；macOS 真机清单见 §4。
 
 ## 1. v0.2.0 变更要点
 
