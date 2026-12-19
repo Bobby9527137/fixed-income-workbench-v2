@@ -7,9 +7,9 @@
 
 | 方案 | 构建脚本 / 形态 | 构建依赖 | 运行时依赖 | 体验特点 | 结论 |
 |---|---|---|---|---|---|
-| **Swift 原生窗口（推荐）** | `scripts/make_swift_mac_app.sh` + `scripts/macos_apps/WorkbenchApp.swift`；真 Mach-O AppKit + WKWebView `.app` | Xcode Command Line Tools（`xcode-select --install`，免费） | 仅需本机已安装的工作台 + Python 服务；无额外 GUI Python 包 | 独立原生窗口（标题“固收工作台”，1440×920）、自定义图标、菜单栏（编辑/退出）、无浏览器地址栏/标签页；启动先检查服务并尝试拉起 LaunchAgent，失败回退直启 `start.py` | **日常使用最合适、最像原生应用** |
+| **Swift 原生窗口（技术备选）** | `scripts/make_swift_mac_app.sh` + `scripts/macos_apps/WorkbenchApp.swift`；真 Mach-O AppKit + WKWebView `.app` | Xcode Command Line Tools（`xcode-select --install`，免费） | 仅需本机已安装的工作台 + Python 服务；无额外 GUI Python 包 | 独立原生窗口（标题“固收工作台”，1440×920）、自定义图标、菜单栏（编辑/退出）、无浏览器地址栏/标签页；启动先检查服务并尝试拉起 LaunchAgent，失败回退直启 `start.py` | 原生窗口体验最佳；保留为技术备选 |
 | **pywebview（Python + WKWebView）** | `scripts/make_webview_mac_app.sh` + `scripts/macos_apps/webview_app.py`；`.app` 外壳启动 Python，内部用 pywebview 5.4 + PyObjC 13.1 | 无需 Xcode/CLT；但需 Python venv 安装 `pywebview==5.4`、`pyobjc-framework-Cocoa/WebKit/Quartz/security`、`pyobjc-core`、`bottle`、`proxy_tools`、`typing_extensions`（本机用离线 wheelhouse 约 2 MB 安装） | 需要 `~/.fiw2/runtime/envs/desktop` venv | 原生 WKWebView 窗口（实测窗口 1440×920，已加载 v0.4.0 页面）；Python 层可跨平台复用，但启动链更长、Dock/菜单身份更偏 Python，依赖更多 | 适合以后要做跨平台 Python 桌面壳时保留 |
-| **AppleScript 启动器** | `scripts/make_local_mac_app.sh`；用系统自带 `osacompile` 生成 AppleScript applet `.app` | 无（macOS 自带 `osacompile`） | 本机工作台 + 默认浏览器 | 双击后检查/拉起本地服务并打开默认浏览器（Safari 标签页/窗口），带自定义图标；构建最简单、体积最小，但没有独立无地址栏的原生窗口 | 快速部署、临时入口的好选择 |
+| **AppleScript 启动器（当前采用）** | `scripts/make_local_mac_app.sh`；用系统自带 `osacompile` 生成 AppleScript applet `.app` | 无（macOS 自带 `osacompile`） | 本机工作台 + 默认浏览器 | 双击后检查/拉起本地服务并打开默认浏览器（Safari 标签页/窗口），带自定义图标；构建最简单、体积最小，没有独立无地址栏的原生窗口 | **正式采用**：零构建依赖、最省事，满足日常双击打开与自动拉起服务；已配一键安装器 `scripts/install_macos.sh` 与 `docs/INSTALL_MACOS.md` |
 | **Safari“添加到程序坞”** | 无需构建；Safari 17+ 打开工作台页面 → **文件 → 添加到程序坞…（Add to Dock）** | 无 | 本机工作台服务 + Safari | 生成无地址栏的独立 Web App 图标（Safari Web App 技术），零打包零证书；与 Swift 窗口相比菜单/窗口归 Safari 管理 | 完全不想编译时的最省事方案 |
 
 ### 关于签名与分发
@@ -85,7 +85,9 @@ bash scripts/make_local_mac_app.sh \
 - 截图证据：`macos-vm/screenshots/variant-swift.png`（Swift 原生窗口实拍）；工作台页面实拍 `macos-vm/screenshots/sonoma-workflows.png`。验证脚本/报告见 `macos-vm/` 的 `verify_workbench.py`、`verification-sonoma.json`、`verification-ocr-sonoma.json`。
 - 全部 `.app` 仅在本机自用陈列；没有提交到 App Store，也不需要开发者证书。仓库改动与 GitHub Release 见仓库 `CHANGELOG.md` 与 Releases 页。
 
-## 选型建议
+## 当前采用方案（按实际体验选定）
 
-- **沿用 Swift 方案**：原生窗口体验最好、代码量小（约 90 行 Swift）、不引入额外运行时依赖，后续还可以在同一个 Swift App 里加版本检查/更新提示、托盘图标、快捷键等。
-- 若想零编译零依赖，用 **Safari 添加到程序坞**；若想构建脚本尽量通用（不装 CLT），保留 **AppleScript 启动器**；若以后需要 Windows/Linux 统一 Python 桌面壳，再考虑 **pywebview**（也可转向 Tauri/Electron，但本轮未实际构建，依赖更重）。
+**正式采用 AppleScript 启动器 `固收工作台.app`**：零编译依赖、构建最省事、双击即用；配合 v0.4.1 一键安装器（`scripts/install_macos.sh`）可一次完成 Python 检查/安装、工作台部署、应用生成、LaunchAgent 登录自启与打开页面，详见 [INSTALL_MACOS.md](INSTALL_MACOS.md)。
+
+- Swift 原生窗口与 pywebview 外壳保留在仓库中作为技术备选（分别适合想要独立无地址栏窗口、或想复用 Python 桌面壳时使用）。
+- Safari 添加到程序坞仍是零构建的补充选择。

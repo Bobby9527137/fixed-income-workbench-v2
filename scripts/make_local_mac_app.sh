@@ -10,25 +10,36 @@
 #
 # Usage:
 #   scripts/make_local_mac_app.sh [--app "$HOME/Applications/固收工作台.app"] \
-#       [--port 8790] [--workdir "$PWD"] [--icon /path/to/1024.png]
+#       [--port 8790] [--workdir "$PWD"] [--python /path/to/python3] [--icon /path/to/1024.png]
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.4.1)"
 APP="${HOME}/Applications/固收工作台.app"
 PORT="8790"
-WORKDIR="$(cd "$(dirname "$0")/.." && pwd)"
+WORKDIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ICON_PNG=""
+PYBIN=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --app) APP="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --workdir) WORKDIR="$2"; shift 2 ;;
+    --python) PYBIN="$2"; shift 2 ;;
     --icon) ICON_PNG="$2"; shift 2 ;;
     -h|--help)
       sed -n '1,20p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+if [ -z "$ICON_PNG" ] && [ -f "${SCRIPT_DIR}/assets/fiw2_app_icon.png" ]; then
+  ICON_PNG="${SCRIPT_DIR}/assets/fiw2_app_icon.png"
+fi
+if [ -n "$PYBIN" ] && [ ! -x "$PYBIN" ]; then
+  echo "--python is not executable: $PYBIN" >&2
+  exit 1
+fi
 
 mkdir -p "$(dirname "$APP")"
 APP_DIR="$(cd "$(dirname "$APP")" && pwd)"
@@ -60,14 +71,17 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
 done
 # Fallback when the LaunchAgent is unavailable: start the local stdlib server directly.
 cd "__WORKDIR__" 2>/dev/null || exit 0
-PY="/usr/local/bin/python3"
+PY="__PYTHON__"
+[ -x "$PY" ] || PY="/usr/local/bin/python3"
+[ -x "$PY" ] || PY="/opt/homebrew/bin/python3"
 [ -x "$PY" ] || PY="/Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11"
+[ -x "$PY" ] || PY="/usr/bin/python3"
 nohup "$PY" start.py --port __PORT__ --no-browser >/tmp/fiw2-launcher.log 2>&1 &
 exit 0
 SHELL
 
-sed -i '' -e "s|__PORT__|${PORT}|g" -e "s|__WORKDIR__|${WORKDIR}|g" "$TMP/launcher.applescript" "$TMP/start-workbench.sh" 2>/dev/null || \
-  { sed -i -e "s|__PORT__|${PORT}|g" -e "s|__WORKDIR__|${WORKDIR}|g" "$TMP/launcher.applescript" "$TMP/start-workbench.sh"; }
+sed -i '' -e "s|__PORT__|${PORT}|g" -e "s|__WORKDIR__|${WORKDIR}|g" -e "s|__PYTHON__|${PYBIN}|g" "$TMP/launcher.applescript" "$TMP/start-workbench.sh" 2>/dev/null || \
+  { sed -i -e "s|__PORT__|${PORT}|g" -e "s|__WORKDIR__|${WORKDIR}|g" -e "s|__PYTHON__|${PYBIN}|g" "$TMP/launcher.applescript" "$TMP/start-workbench.sh"; }
 
 /usr/bin/osacompile -o "$APP" "$TMP/launcher.applescript"
 cp "$TMP/start-workbench.sh" "$APP/Contents/Resources/start-workbench.sh"
@@ -82,8 +96,8 @@ set_key() {
 set_key CFBundleIdentifier string "com.bobby.fixed-income-workbench.launcher"
 set_key CFBundleName string "固收工作台"
 set_key CFBundleDisplayName string "固收工作台"
-set_key CFBundleShortVersionString string "0.4.0"
-set_key CFBundleVersion string "0.4.0"
+set_key CFBundleShortVersionString string "${VERSION}"
+set_key CFBundleVersion string "${VERSION}"
 set_key LSApplicationCategoryType string "public.app-category.finance"
 set_key NSHighResolutionCapable bool true
 

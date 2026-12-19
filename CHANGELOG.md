@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.4.1 (2026-12-19)
+
+**默认本地应用定为 AppleScript 启动器 + 一键安装器 + 安装教程**：
+
+- 按实际使用体验选定 **AppleScript 启动器 `固收工作台.app`** 为正式本地应用方案（无需 Xcode/CLT、构建最简单、双击即用）；Swift 原生窗口与 pywebview 外壳保留作技术备选对比。
+- 新增 `scripts/install_macos.sh` 一键安装器：优先使用本地仓库或自动下载 `v0.4.1` 源码 → 查找 Python 3.10+（缺失时自动下载并安装官方 Python 3.11.9，仅此时需要一次管理员密码）→ 部署到 `~/fixed-income-workbench-v2`（保留用户数据 `~/.fiw2`）→ 生成带内置图标的 `~/Applications/固收工作台.app`（ad-hoc 签名）→ 写入并启动 LaunchAgent `com.bobby.fixed-income-workbench`（登录自启）→ 等待 `/api/health` 通过后打开应用；支持 `FIW2_PORT` / `FIW2_INSTALL_DIR` / `FIW2_APP_PATH` / `FIW2_PYTHON` / `FIW2_TAG` 覆盖。
+- 新增根目录 `安装固收工作台.command` 与安装教程 `docs/INSTALL_MACOS.md`（一行终端命令、Release 安装器、源码安装、更新、卸载、常见问题）。Release 新增独立资产 `install-macos.command`。
+- `scripts/make_local_mac_app.sh` 支持 `--python` 指定解释器、默认使用仓库内置图标 `scripts/assets/fiw2_app_icon.png`，应用版本从 `VERSION` 读取；Swift/pywebview 构建脚本同步从 `VERSION` 读取版本。
+- 本机 Sonoma 已使用一键安装器完成 v0.4.1 重装与验证（121 条单测 + 13 工具 + 3 工作流 + OCR）。
+
 ## v0.4.0 (2026-12-19)
 
 **决策工作流 + 组合复核 + OCR 环境补齐**：

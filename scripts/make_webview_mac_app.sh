@@ -19,6 +19,7 @@ PORT="8790"
 WORKDIR="$(cd "$(dirname "$0")/.." && pwd)"
 ICON_PNG=""
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.4.1)"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -31,6 +32,9 @@ while [ $# -gt 0 ]; do
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+if [ -z "$ICON_PNG" ] && [ -f "${SCRIPT_DIR}/assets/fiw2_app_icon.png" ]; then
+  ICON_PNG="${SCRIPT_DIR}/assets/fiw2_app_icon.png"
+fi
 if [ -z "$VENV" ] || [ ! -x "$VENV/bin/python" ]; then
   echo "--venv must point to a Python venv with pywebview installed (missing $VENV/bin/python)" >&2
   exit 1
@@ -74,6 +78,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+PB=/usr/libexec/PlistBuddy
+"$PB" -c "Set :CFBundleShortVersionString ${VERSION}" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
+"$PB" -c "Set :CFBundleVersion ${VERSION}" "$APP/Contents/Info.plist" >/dev/null 2>&1 || true
 
 if [ -n "$ICON_PNG" ] && [ -f "$ICON_PNG" ]; then
   TMP="$(mktemp -d)"

@@ -32,6 +32,14 @@
 
 ### macOS（优先平台）
 
+> **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
+> ```bash
+> bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.4.1/scripts/install_macos.sh)"
+> ```
+> 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
+
+也可以手动启动：
+
 1. 双击 `启动工作台.command`（首次可能被 Gatekeeper 拦截：右键 → 打开 → 再点「打开」）。
 2. 浏览器打开 `http://127.0.0.1:8790/`。
 3. 可选：安装 OCR 环境（用于截图识别）：
@@ -39,18 +47,18 @@
    python3 scripts/setup_envs.py --env ocr    # 建议 Python 3.11 / 3.12
    ```
 4. 本地 macOS 应用（**不走 App Store、无需开发者证书**，三种外壳均已试做，详见 [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md)）：
-   - **推荐 Swift 原生 WKWebView**（独立窗口、自定义图标/菜单）：
-     ```bash
-     xcode-select --install   # 免费 Command Line Tools，仅构建时需要
-     bash scripts/make_swift_mac_app.sh --app "$HOME/Applications/固收工作台 Swift.app" --port 8790
-     ```
-   - **pywebview + WKWebView**（Python 桌面壳，需先建 venv 安装 `pywebview==5.4` 与 PyObjC；见 docs/LOCAL_APPS.md）：
-     ```bash
-     bash scripts/make_webview_mac_app.sh --venv "$HOME/.fiw2/runtime/envs/desktop" --app "$HOME/Applications/固收工作台 WebView.app"
-     ```
-   - **AppleScript 启动器**（无需 Xcode/CLT，打开默认浏览器；`osacompile` 生成，ad-hoc 签名）：
+   - **当前采用：AppleScript 启动器**（安装器已自动完成；无需 Xcode/CLT，打开默认浏览器，`osacompile` 生成，ad-hoc 签名）：
      ```bash
      bash scripts/make_local_mac_app.sh --app "$HOME/Applications/固收工作台.app" --port 8790
+     ```
+   - **Swift 原生 WKWebView**（独立窗口、自定义图标/菜单；备选，仅构建时需要免费 CLT）：
+     ```bash
+     xcode-select --install
+     bash scripts/make_swift_mac_app.sh --app "$HOME/Applications/固收工作台 Swift.app" --port 8790
+     ```
+   - **pywebview + WKWebView**（Python 桌面壳备选，需先建 venv 安装 `pywebview==5.4` 与 PyObjC；见 docs/LOCAL_APPS.md）：
+     ```bash
+     bash scripts/make_webview_mac_app.sh --venv "$HOME/.fiw2/runtime/envs/desktop" --app "$HOME/Applications/固收工作台 WebView.app"
      ```
    - 或 Safari 17+ 打开工作台后 **文件 → 添加到程序坞…** 生成无地址栏 Web App。所有 `.app` 均只做 ad-hoc 签名：本机自用无需证书，对外分发时才需考虑 Gatekeeper 放行或 Developer ID + 公证。
 
@@ -165,8 +173,8 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 python -m unittest discover -s tests -v       # 121 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.4.0.zip + SHA256SUMS.txt
-gh release create v0.4.0 dist/fiw2-v0.4.0.zip dist/SHA256SUMS.txt --title "v0.4.0" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.4.1.zip + SHA256SUMS.txt
+gh release create v0.4.1 dist/fiw2-v0.4.1.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.4.1" --notes-file CHANGELOG.md
 ```
 
 ## 文档
@@ -177,6 +185,7 @@ gh release create v0.4.0 dist/fiw2-v0.4.0.zip dist/SHA256SUMS.txt --title "v0.4.
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — Windows 实测 + macOS 清单
 - [docs/ENV.md](docs/ENV.md) — 环境与离线部署（OCR 可选环境）
 - [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — 固收交易流程调研、可自动化环节、决策工作流设计与 API
+- [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md) — macOS 一键安装教程（AppleScript 本地应用、更新、卸载、排错）
 - [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md) — macOS 本地应用外壳方案对比（Swift / pywebview / AppleScript / Safari Web App）
 
 ## 许可
