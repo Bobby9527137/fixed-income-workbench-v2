@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.0 (2026-12-19)
+
+**数据源适配器 + 场景演练 + 跨平台 CI（macOS / Windows）**：
+
+- **只读数据源适配器**（`app/providers/adapters.py`，均以环境变量提供凭据、绝不写入日志/数据库）：
+  - `tushare`：Tushare Pro HTTP（`bond_basic` → 债券要素；`raw` 调用任意接口）—— 需 `TUSHARE_TOKEN`。
+  - `ifind_http`：同花顺 iFinD HTTP（refresh token → access_token 缓存；`real_time_quotation` 快照、`raw` 调用官方函数）—— 需 `ifind_api_refresh_token` / `IFIND_API_REFRESH_TOKEN`。
+  - `wind_sdk`：本机 WindPy（`wss` 债券要素/快照、`wsd` 历史收盘）—— 需 Windows + Wind 终端。
+  - `choice_api`：本机 EmQuantAPI（`css` 债券要素/快照）—— 需 Choice 终端配套。
+  - `akshare`：可选开源库（`bond_china_yield` 收益率曲线、`raw` 调用任意函数）。
+- 新接口 `POST /api/providers/query`（`{provider, action, params}`）与 MCP 工具 `provider_query`；`/api/providers` 返回每个数据源的可调用动作清单。上游错误（错误码/网络/鉴权）以中文错误信息原样返回，不伪造数据。
+- **场景工作流升级为「演练模式」**：点击场景「开始」后，自动按步骤用各工具内置示例填充并运行（每个工具只跑一次，步骤可重复引用同一工具），打开第一步并显示场景步骤条（当前/已完成/失败、重新演练、退出演练）。需要真实数据时可在工具中替换后重新提交。
+- **GitHub Actions CI**（`.github/workflows/ci.yml`）：macOS 与 Windows 两个 runner 执行 103 条单测、平台审计、跨平台 `scripts/smoke_server.py`（临时 `FIW2_HOME`、启动真实服务、调用原生 API 跑 6 个工具）、macOS 启动器 `.command` 语法与 Python 探测、Windows 启动器检查。
+- 新测试 `tests/test_providers.py`（24 条，注入假传输/假 SDK，不访问真实网络）：Tushare 字段映射与错误码、iFinD token 获取与错误码、Wind 要素/快照/历史、Choice 要素与错误、AKShare 曲线与 raw、注册表分发。
+- 说明：适配器的真实联网调用仍取决于用户本机的终端/账号权限，本仓库测试无法覆盖真实账户返回格式；以 iFinD 为例，官方函数调用请通过 `raw` 按官方 HTTP 手册传 `function` 与 `body`。
+
 ## v0.2.0 (2026-12-19)
 
 **13 个工具全部 V2 原生重写**（不再嵌套旧页面 / 不再启动旧子服务）：

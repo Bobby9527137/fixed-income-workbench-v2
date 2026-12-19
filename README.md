@@ -4,7 +4,7 @@
 >
 > 仓库：`Bobby9527137/fixed-income-workbench-v2`（与旧 `fixed-income-workbench` 完全分离）
 
-![platform](https://img.shields.io/badge/platform-macOS%20first%20%7C%20Windows%20verified-blue) ![python](https://img.shields.io/badge/python-3.10%2B%20stdlib-3776AB) ![license](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/Bobby9527137/fixed-income-workbench-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/Bobby9527137/fixed-income-workbench-v2/actions/workflows/ci.yml) ![platform](https://img.shields.io/badge/platform-macOS%20first%20%7C%20Windows%20verified-blue) ![python](https://img.shields.io/badge/python-3.10%2B%20stdlib-3776AB) ![license](https://img.shields.io/badge/license-MIT-green)
 
 ---
 
@@ -17,9 +17,9 @@
   - 分析计算：债券计算器、国债期货基差、组合风险快照、投标/中标统计、WACC 批量计算
 - **统一外壳与原生工具页**：飞书/Apple 风格设计系统（浅色/深色、侧栏+顶栏、卡片、⌘K 命令面板、Toast、响应式）；每个工具是同一套表单 → 结果指标 → 结果表格 → 文本输出 → 下载的交互，无 iframe。
 - **离线优先**：后端仅 Python 标准库，前端无框架/无 CDN/无网络字体；除更新检查外不发起外部网络请求。
-- **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、场景工作流（5 个内置场景包，支持用户自定义场景）。
-- **数据源预留**：Wind / iFinD / Choice / Tushare / AKShare / 公开披露 / 公司内部 API 的 Provider 协议与能力目录（调研见 docs/TERMINAL_API_RESEARCH.md）。
-- **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，供 DSH 等 MCP 客户端调用。
+- **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、场景工作流（5 个内置场景包 + 用户自定义场景；「开始」进入演练模式：自动用各工具内置示例填好并跑完每一步，显示步骤条与结果，可随时退出或重跑）。
+- **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
+- **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
 - **自动更新**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → 下次启动原子应用（备份 + 回滚）。
 - **可选 OCR**：投标簿记 / 报价要素的截图识别使用仓库自带的 OCR 桥（RapidOCR 文本框 + 内置表格重建）；OCR 环境可选安装，未安装时文本/表格路径照常可用。
 
@@ -99,7 +99,8 @@ fixed-income-workbench-v2/
 │   ├── scenarios/           # 场景工作流 JSON
 │   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 79 条 unittest（test_workbench.py + test_native.py）
+├── tests/                   # 103 条 unittest（test_workbench.py + test_native.py + test_providers.py）
+├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
 └── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV
 ```
@@ -117,7 +118,8 @@ fixed-income-workbench-v2/
 | POST | `/api/native/tool/{id}/run` | 运行原生工具；文件结果归档到 `~/.fiw2/exports/` |
 | POST | `/api/native/tool/bidbook/ocr` | 投标表截图 → OCR 表格行 |
 | POST | `/api/native/import` | Excel/CSV → 表格字段数据行 |
-| GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 场景 / 数据源 / 最近产物 |
+| GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 场景 / 数据源（含可调用动作清单）/ 最近产物 |
+| POST | `/api/providers/query` | 只读数据源查询：`{provider, action, params}`（需本机凭据/SDK） |
 | GET/POST/DELETE | `/api/inbox` | 本地收件箱 |
 | GET/POST | `/api/settings` | 更新设置与运行信息（含 OCR 状态） |
 | POST | `/api/update/check` | 检查更新（启动/页面访问/手动触发） |
@@ -133,17 +135,18 @@ Host/Origin 仅接受回环地址；无 CORS；MAX_BODY 30MB（上传 Excel/截�
 python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ```
 
-工具：`workbench_state`、`list_tools`（13 原生工具）、`get_tool_spec`、`run_tool`、`start_tool`/`stop_tool`（兼容旧子服务）、`list_scenarios`、`list_providers`、`inbox_add`、`inbox_list`、`update_check`。`run_tool` 返回结果会省略 base64 文件内容（本地已归档）。
+工具：`workbench_state`、`list_tools`（13 原生工具）、`get_tool_spec`、`run_tool`、`provider_query`（只读数据源适配器）、`start_tool`/`stop_tool`（兼容旧子服务）、`list_scenarios`、`list_providers`、`inbox_add`、`inbox_list`、`update_check`。`run_tool` 返回结果会省略 base64 文件内容（本地已归档）。
 
 ---
 
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 79 条：服务/更新/原生工具
+python -m unittest discover -s tests -v       # 103 条：服务/更新/原生工具/数据源适配器
 python scripts/audit_platform.py              # 跨平台静态审计
-python scripts/build_release.py               # dist/fiw2-v0.2.0.zip + SHA256SUMS.txt
-gh release create v0.2.0 dist/fiw2-v0.2.0.zip dist/SHA256SUMS.txt --title "v0.2.0" --notes-file CHANGELOG.md
+python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
+python scripts/build_release.py               # dist/fiw2-v0.3.0.zip + SHA256SUMS.txt
+gh release create v0.3.0 dist/fiw2-v0.3.0.zip dist/SHA256SUMS.txt --title "v0.3.0" --notes-file CHANGELOG.md
 ```
 
 ## 文档

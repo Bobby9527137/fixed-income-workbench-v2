@@ -85,7 +85,8 @@
 
 - SQLite（`~/.fiw2/data/workbench.db`）：`meta / inbox / audit_log / instruments / artifacts`。
 - 产物：每次成功运行生成的 `outputs` 由 server 写入 `~/.fiw2/exports/<时间戳>_<文件名>` 并登记 artifacts；`/api/files/recent` 返回 artifacts（无则回退旧最近产物）。
-- 场景工作流与 Provider 目录保持不变（见 `docs/TERMINAL_API_RESEARCH.md`）。
+- 场景工作流：`app/scenarios/*.json`（5 个内置）与 `~/.fiw2/scenarios/*.json`。前台「开始」进入**演练模式**：按步骤去重各工具，对每个工具用 `sample()` 填充表单并调用原生运行 API，把结果暂存在前端状态；工具页顶部显示场景步骤条（当前/已完成/失败、重新演练、退出演练）。真实任务时在工具内替换数据重新提交即可；场景步骤到步骤之间不做自动数据换算。
+- 数据源适配器（`app/providers/adapters.py`，只读、显式动作）：`TushareAdapter`（Tushare Pro HTTP，`TUSHARE_TOKEN`）、`IFindHTTPAdapter`（refresh token 换 access_token 并缓存，`raw` 透传官方函数，`snapshot` 调 `real_time_quotation`）、`WindAdapter`（本机 WindPy，`wss/wsd`）、`ChoiceAdapter`（本机 EmQuantAPI，`css`）、`AkShareAdapter`（可选 akshare 库，`bond_china_yield` / `raw`）。统一入口 `query_provider(provider, action, params) -> ProviderResult`；`POST /api/providers/query` 与 MCP `provider_query` 暴露，所有错误以 `{ok:false, error}` 返回。`/api/providers` 的 `queryable`/`actions` 说明每个来源可调用的动作。凭据只从环境变量读取、不落盘；测试注入假传输/假 SDK。
 - 自动更新：`app/updater.py` + `start.py`；只替换 `app/` 与 `VERSION`，不覆盖 `tools.json`、启动器、用户数据与 `~/.fiw2/scenarios`。详见 `docs/UPDATE.md`。
 
 ## 6. 安全模型
@@ -109,4 +110,9 @@
 2. 截图 OCR 的精度取决于截屏质量与 RapidOCR；无框线表格走文字聚类回退，需人工核对表格行。
 3. bidbook 的简称匹配用 difflib 代替 rapidfuzz（算法近似，阈值语义一致）；极端 OCR 错字可能需要手动在表格/文本里修正。
 4. WACC 的 Excel 导入采用“表头别名 + 行列映射到统一表格”的方式（先在 UI 显示可编辑行），不自动推断复杂多行标题结构之外的表头逻辑；可在表格中直接修改。
-5. 联动旧工具仓库的 Provider 终端适配仍未实现（仅协议与能力目录）。
+5. 数据源适配器的真实联网行为需用户本机的终端/账号验证（本仓库测试使用假传输/假 SDK）。例如 Tushare 的 `bond_basic` 字段映射、iFinD 官方函数入参需按账户实际返回核对；iFinD `raw` 可直接传官方 HTTP 手册中的 `function` 与 `body`。WindPy/EmQuantAPI 仅支持 Windows 本机已安装终端；AKShare 需自行安装并联网。
+6. 场景演练使用各工具内置示例自动填充/运行，不代表真实业务流程的自动取数或跨工具数据换算。
+
+## 9. 跨平台验证与 CI
+
+- GitHub Actions（`.github/workflows/ci.yml`）：`macos-latest` 与 `windows-latest`、Python 3.11 上执行：103 条单测、`scripts/audit_platform.py`、`scripts/smoke_server.py`（临时 `FIW2_HOME`、禁用更新检查、启动真实服务、校验原生工具数并运行 6 个原生工具）。macOS 额外执行 `.command` 的 `bash -n` 与 `./启动工作台.command --version`（用 setup-python 的 python3 覆盖 PATH）；Windows 额外检查 `.bat` 存在与 `start.py --version`。

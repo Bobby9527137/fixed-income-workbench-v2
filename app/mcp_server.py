@@ -155,6 +155,20 @@ TOOLS: list[dict[str, Any]] = [
         "description": "立即检查工作台更新（GitHub Releases）。",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
+    {
+        "name": "provider_query",
+        "description": "调用只读数据源适配器（tushare/ifind_http/wind_sdk/choice_api/akshare）。需本机已配置对应凭据或 SDK；动作见 /api/providers。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "provider": {"type": "string", "description": "数据源 id：tushare / ifind_http / wind_sdk / choice_api / akshare"},
+                "action": {"type": "string", "description": "操作名：bond_info / snapshot / history / yield_curve / raw"},
+                "params": {"type": "object", "description": "操作参数，如 {code} / {codes} / {start,end} / {function, body}"},
+            },
+            "required": ["provider", "action"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -215,6 +229,13 @@ def _tool_call(name: str, args: dict[str, Any]) -> str:
         return json.dumps(_http("GET", f"/api/inbox?limit={limit}"), ensure_ascii=False, indent=2)
     if name == "update_check":
         return json.dumps(_http("POST", "/api/update/check", {"force": True}), ensure_ascii=False, indent=2)
+    if name == "provider_query":
+        body = {
+            "provider": str(args.get("provider", "") or ""),
+            "action": str(args.get("action", "") or ""),
+            "params": args.get("params") if isinstance(args.get("params"), dict) else {},
+        }
+        return json.dumps(_http("POST", "/api/providers/query", body, timeout=90.0), ensure_ascii=False, indent=2)
     raise ValueError(f"未知工具: {name}")
 
 

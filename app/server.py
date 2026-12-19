@@ -59,6 +59,18 @@ def _platform_name() -> str:
     return "linux"
 
 
+def _jsonable(value: Any) -> Any:
+    import dataclasses
+
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return dataclasses.asdict(value)
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
 def _safe_name(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|\r\n]+', "_", str(name or "output")).strip() or "output"
 
@@ -383,6 +395,15 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         ctx = self._ctx()
         try:
             body = self._read_json()
+            if path == "/api/providers/query":
+                from .providers import query_provider
+
+                provider = str(body.get("provider") or "").strip()
+                action = str(body.get("action") or "").strip()
+                params = body.get("params") if isinstance(body.get("params"), dict) else {}
+                result = query_provider(provider, action, params)
+                self._json(200, {"ok": bool(result.ok), "data": _jsonable(result.data), "error": result.error, "meta": _jsonable(result.meta)})
+                return
             m = re.match(r"^/api/native/tool/([^/]+)/run$", path)
             if m:
                 tool_id = urllib.parse.unquote(m.group(1))

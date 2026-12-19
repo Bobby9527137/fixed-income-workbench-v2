@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        python: ["3.11"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Platform audit
+        run: python scripts/audit_platform.py
+      - name: Server & native API smoke (temp FIW2_HOME)
+        run: python scripts/smoke_server.py
+      - name: macOS launcher syntax & python3 lookup
+        if: runner.os == 'macOS'
+        run: |
+          chmod +x 启动工作台.command
+          bash -n 启动工作台.command
+          mkdir -p "$RUNNER_TEMP/pybin"
+          ln -sf "$(command -v python)" "$RUNNER_TEMP/pybin/python3"
+          PATH="$RUNNER_TEMP/pybin:$PATH" ./启动工作台.command --version
+      - name: Windows launcher exists and python found
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "启动工作台.bat")) { throw "missing launcher" }
+          $env:PATH = (Split-Path (Get-Command python).Source) + ";" + $env:PATH
+          python start.py --version

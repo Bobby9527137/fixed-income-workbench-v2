@@ -52,7 +52,7 @@ def list_providers() -> list[dict[str, Any]]:
         "id": "ifind_http",
         "name": "同花顺 iFinD HTTP API",
         "kind": "http",
-        "status": "needs_auth" if not _has_env("ifind_api_refresh_token", "IFIND_REFRESH_TOKEN") else "ready",
+        "status": "needs_auth" if not _has_env("ifind_api_refresh_token", "IFIND_API_REFRESH_TOKEN", "IFIND_REFRESH_TOKEN") else "ready",
         "summary": "iFinD 官方 HTTP 数据接口（refresh token）；跨平台，适合 macOS 优先路线。",
         "capabilities": [
             "基础数据 / 财务数据（THS_BD）",
@@ -211,6 +211,13 @@ def list_providers() -> list[dict[str, Any]]:
 
 def provider_summary() -> dict[str, Any]:
     items = list_providers()
+    from .adapters import _ADAPTERS
+
+    for item in items:
+        cls = _ADAPTERS.get(item["id"])
+        item["queryable"] = cls is not None
+        if cls is not None:
+            item["actions"] = list(cls.actions)
     current_platform = "macos" if IS_MAC else ("windows" if IS_WIN else "linux")
     return {
         "platform": current_platform,

@@ -134,6 +134,7 @@
     paletteSel: 0,
     modal: null,
     updateBusy: false,
+    scenario: null,
   };
 
   function nativeById(id) { return S.native.find((t) => t.id === id) || null; }
@@ -715,6 +716,44 @@
     }
   }
 
+  function scenarioStripHtml() {
+    const sc = S.scenario; if (!sc) return '';
+    const steps = sc.steps || [];
+    const done = steps.filter((st) => S.results[st.tool] && S.results[st.tool].ok).length;
+    const chips = steps.map((st, i) => {
+      const r = S.results[st.tool]; const cls = r ? (r.ok ? 'done' : 'failed') : 'pending';
+      const mark = r ? (r.ok ? '✓' : '!') : String(i + 1);
+      return `<button class="ss-step ${cls} ${S.toolId === st.tool ? 'current' : ''}" data-action="scenario-step" data-tool="${esc(st.tool)}" title="${esc(st.detail || '')}"><span class="ss-mark">${mark}</span><span class="ss-step-title">${esc(st.title || toolName(st.tool))}</span><span class="ss-step-tool">${esc(toolName(st.tool))}</span></button>`;
+    }).join('<span class="ss-arrow">→</span>');
+    return `<div class="scenario-strip panel">
+      <div class="ss-head">${icon('layers', 16)}<div class="ss-title"><strong>${esc(sc.name)}</strong><span>演练模式 · 各步骤已用工具内置示例自动填充并运行；换真实数据请在工具里修改后重新提交。</span></div>
+        <div class="ss-actions"><button class="btn sm ghost" data-action="scenario-rerun">重新演练</button><button class="btn sm ghost" data-action="scenario-exit">退出演练</button></div></div>
+      <div class="ss-steps">${chips}</div>
+      <div class="ss-foot"><span>${done}/${steps.length} 步已有结果</span><span>示例数据仅用于演示流程，不代表真实交易。</span></div>
+    </div>`;
+  }
+
+  async function startScenario(scenarioId) {
+    const sc = (S.scenarios || []).find((s) => s.id === scenarioId);
+    if (!sc) { toast('场景不存在', 'error'); return; }
+    S.scenario = sc;
+    toast(`场景演练开始：${sc.name}`);
+    const tools = [];
+    for (const st of sc.steps || []) if (st.tool && !tools.includes(st.tool)) tools.push(st.tool);
+    for (const tid of tools) {
+      try {
+        const spec = await ensureSpec(tid);
+        S.forms[tid] = deep(spec.sample || spec.defaults || {});
+        S.results[tid] = await api('/api/native/tool/' + encodeURIComponent(tid) + '/run', { method: 'POST', body: currentForm(tid) });
+      } catch (err) {
+        S.results[tid] = { ok: false, error: err.message || '运行失败' };
+      }
+    }
+    const first = (sc.steps || [])[0];
+    if (first) await openNativeTool(first.tool); else render();
+    toast('场景演练完成：各步骤已填入示例并运行，可点击步骤查看结果');
+  }
+
   function renderNativeWorkspace() {
     const id = S.toolId;
     const t = nativeById(id) || currentSpec(id) || { id, name: '工具', en: '', desc: '', icon: 'grid' };
@@ -722,6 +761,7 @@
     return `
       <div class="page native-page">
         ${pageBanner()}
+        ${S.scenario ? scenarioStripHtml() : ''}
         <div class="native-head">
           ${toolTile(t, 44)}
           <div class="native-head-text"><div class="native-title"><h1>${esc(t.name)}</h1><span class="badge accent">V2 原生</span><span class="badge">${esc(t.group || '')}</span></div><p>${esc(spec?.intro || t.desc || '')}</p></div>
@@ -829,14 +869,17 @@
   function paletteChoose(index) {
     const items = paletteItems(); const it = items[index]; if (!it) return;
     S.paletteOpen = false; S.paletteQuery = ''; S.paletteSel = 0; renderPalette();
-    if (it.tool) openNativeTool(it.tool); else if (it.hash) location.hash = it.hash;
+    if (it.tool) { S.scenario = null; openNativeTool(it.tool); } else if (it.hash) { S.scenario = null; location.hash = it.hash; }
   }
 
   // ---------------------------------------------------------------- events
   const onClickActions = {
-    'nav': (el) => { location.hash = el.dataset.hash || '#/home'; },
-    'open-tool': (el) => openNativeTool(el.dataset.tool),
-    'start-scenario': (el) => { const sc = (S.scenarios || []).find((x) => x.id === el.dataset.scenario); if (sc && sc.steps && sc.steps.length) openNativeTool(sc.steps[0].tool); else if (sc && sc.tools && sc.tools.length) openNativeTool(sc.tools[0]); },
+    'nav': (el) => { S.scenario = null; location.hash = el.dataset.hash || '#/home'; },
+    'open-tool': (el) => { S.scenario = null; openNativeTool(el.dataset.tool); },
+    'start-scenario': (el) => startScenario(el.dataset.scenario),
+    'scenario-step': (el) => openNativeTool(el.dataset.tool),
+    'scenario-exit': () => { S.scenario = null; render(); toast('已退出场景演练'); },
+    'scenario-rerun': () => { if (S.scenario) startScenario(S.scenario.id); },
     'toggle-theme': () => setTheme(effectiveTheme() === 'dark' ? 'light' : 'dark'),
     'set-theme': (el) => setTheme(el.dataset.themeVal || 'system'),
     'open-palette': () => { S.paletteOpen = true; S.paletteQuery = ''; S.paletteSel = 0; renderPalette(); },
