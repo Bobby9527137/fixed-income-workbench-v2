@@ -34,7 +34,7 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.4.1/scripts/install_macos.sh)"
+> bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.4.1.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.4.1/scripts/install_macos.sh"'
 > ```
 > 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
