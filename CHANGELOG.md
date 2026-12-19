@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.0 (2026-12-19)
+
+**决策工作流 + 组合复核 + OCR 环境补齐**：
+
+- **新增决策工作流引擎**（`app/workflows/`，纯标准库规则层 + 原生工具编排），不再只是“把工具按钮串起来”：输入端口 → 自动调用原生工具 → 预置指标卡 → 明示规则核对 → 交易前结论 → 可复制摘要与下一步。
+  - `bond_decision` **单券交易决策**：输入债券条款、报价（收益率或净价）、方向、门槛收益率/基准收益率/最低利差、目标久期、资金成本、持有期；自动计算净价/全价/应计、YTM、修正久期、凸性、DV01、票息与资金成本、盈亏平衡变动，追加 -50/-25/0/+25/+50bp 情景；按收益率门槛、持有期收益、久期匹配、基准利差输出“买入关注 / 暂缓观察 / 回避 / 减持卖出复核 / 继续持有观察”。
+  - `quote_settlement` **单券报价与结算**：收益率与净价双向换算、应计利息、全价/净价勾稽、结算金额（面额×全价÷100）、未来现金流表与可复制交易要素。
+  - `portfolio_review` **持仓风险与调仓复核**：调用组合风险快照计算加权久期、总 DV01、利率情景与评级/行业分布，按目标久期、单券集中度上限、非 AAA 上限输出组合与个券复核提示（减持超限、增配拉长久期、降低低评级敞口等）。
+- **新 HTTP API**：`GET /api/workflows`、`GET /api/workflows/{id}`、`POST /api/workflows/{id}/run`；工作流规格含 `ports`（输入/输出端口与 API）与 `research`（依据与来源），可被内部系统或后续数据源适配器直接调用。
+- **前端改造**：侧栏“场景工作流”升级为“决策工作流”；流程卡片显示输入/输出端口，表单由后端 spec 动态生成（持仓表支持手工增删与 Excel/CSV 导入）；结果面板显示规则结论、指标卡、核对清单、情景/明细表、可复制摘要、执行链与下一步工具入口；旧版引导式演练折叠保留在页面底部。
+- **OCR 补齐**：明确引擎为 **RapidOCR 1.4.4（ONNX Runtime + OpenCV + Pillow，含表格重建）**，非 Apple Vision/Tesseract；`requirements/ocr.txt` 中的依赖在 macOS Sonoma + Python 3.11.9 venv 完成离线 wheelhouse 安装并通过 `ocr_helper.py --check`。截图识别端到端验证见验收记录。
+- 清理未使用的旧“tool iframe”样式；`tests/test_workflows.py` 新增 18 条测试，全套 **121 条**单测通过。
+- 新增 `scripts/make_local_mac_app.sh`：用系统自带 `osacompile` 生成带自定义图标的本地 macOS `.app` 启动器（ad-hoc 签名，无 App Store、无 Developer ID 证书），自动检查/拉起本地服务并打开工作台；仅本机自用可直接双击。
+- 新增另外两种本地应用外壳并实际试做：**Swift 原生 AppKit + WKWebView**（`scripts/make_swift_mac_app.sh` + `scripts/macos_apps/WorkbenchApp.swift`；在 Sonoma 安装 Xcode CLT 15.3 / Swift 5.10 后编译运行，独立原生窗口、自定义菜单与图标）和 **Python pywebview + WKWebView**（`scripts/make_webview_mac_app.sh` + `macos_apps/webview_app.py`；使用 pywebview 5.4 + PyObjC 13.1 离线 wheelhouse，成功创建 1440×920 窗口并加载工作台）。三种外壳与 Safari 添加到程序坞对比见 `docs/LOCAL_APPS.md`，推荐沿用 Swift 原生窗口。
+- 文档新增 `docs/WORKFLOWS.md`（固收交易流程/规则调研、可自动化环节、三个工作流设计与公式、API 调用方式、限制与来源）；工作流仅作交易前规则化辅助，不自动下单，不替代信用研究/实时行情/授权限额。
+
 ## v0.3.0 (2026-12-19)
 
 **数据源适配器 + 场景演练 + 跨平台 CI（macOS / Windows）**：

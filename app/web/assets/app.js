@@ -135,6 +135,10 @@
     modal: null,
     updateBusy: false,
     scenario: null,
+    workflows: null,
+    workflowId: null,
+    workflowResults: {},
+    workflowRunning: false,
   };
 
   function nativeById(id) { return S.native.find((t) => t.id === id) || null; }
@@ -207,6 +211,24 @@
     try { S.scenarios = (await api('/api/scenarios')).scenarios || []; } catch { S.scenarios = []; }
     return S.scenarios;
   }
+  async function ensureWorkflows() {
+    if (S.workflows) return S.workflows;
+    try { S.workflows = (await api('/api/workflows')).workflows || []; } catch { S.workflows = []; }
+    if (S.workflows.length && !S.workflowId) S.workflowId = S.workflows[0].id;
+    return S.workflows;
+  }
+  function wfKey(id) { return 'wf:' + id; }
+  function currentWorkflow(id) { const wfId = id || S.workflowId; return (S.workflows || []).find((w) => w.id === wfId) || null; }
+  async function ensureWorkflowSpec(id) {
+    const key = wfKey(id);
+    if (S.specs[key]) return S.specs[key];
+    const res = await api('/api/workflows/' + encodeURIComponent(id));
+    const wf = res.workflow || {};
+    const spec = { ...wf, sections: wf.sections || [], defaults: wf.defaults || {}, sample: wf.sample || {}, notes: wf.notes || [] };
+    S.specs[key] = spec;
+    if (!S.forms[key]) S.forms[key] = deep(spec.defaults || {});
+    return spec;
+  }
   async function ensureRecent(force = false) {
     if (S.recent && !force) return S.recent;
     try { S.recent = (await api('/api/files/recent?limit=12')).items || []; } catch { S.recent = []; }
@@ -230,7 +252,7 @@
   const PAGES = [
     { id: 'home', hash: '#/home', label: '概览', icon: 'home', sub: '今天的工作，从这里开始' },
     { id: 'tools', hash: '#/tools', label: '全部工具', icon: 'grid', sub: '13 个原生固收工具，统一体验' },
-    { id: 'scenarios', hash: '#/scenarios', label: '场景工作流', icon: 'layers', sub: '把常用任务串成流程' },
+    { id: 'scenarios', hash: '#/scenarios', label: '决策工作流', icon: 'layers', sub: '输入端口 → 预置指标 → 规则化复核' },
     { id: 'data', hash: '#/data', label: '数据与接口', icon: 'database', sub: '本地收件箱 · 数据源能力' },
     { id: 'settings', hash: '#/settings', label: '设置', icon: 'settings', sub: '更新 · 环境 · 关于' },
   ];
@@ -314,6 +336,7 @@
     ensureProviders().then(afterHomeAsync);
     ensureRecent().then(afterHomeAsync);
     ensureScenarios().then(afterHomeAsync);
+    ensureWorkflows().then(afterHomeAsync);
     const quick = quickIds().map((id) => {
       const t = nativeById(id);
       return `<button class="quick-card" data-action="open-tool" data-tool="${esc(id)}">
@@ -354,8 +377,8 @@
             </section>
           </div>
         </div>
-        <div class="section-head"><h2>场景工作流</h2><button class="link-btn" data-action="nav" data-hash="#/scenarios">查看全部 ${icon('chevronRight', 12)}</button></div>
-        <div class="scenario-grid" id="home-scenarios"><div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div></div>
+        <div class="section-head"><h2>决策工作流</h2><button class="link-btn" data-action="nav" data-hash="#/scenarios">查看全部 ${icon('chevronRight', 12)}</button></div>
+        <div class="wf-grid" id="home-workflows"><div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div></div>
       </div>`;
   }
 
@@ -363,6 +386,7 @@
     if (S.page !== 'home') return;
     const recentEl = $('#recent-files'); if (recentEl) recentEl.innerHTML = recentHtml();
     const provEl = $('#home-providers'); if (provEl) provEl.innerHTML = providersMiniHtml();
+    const wfEl = $('#home-workflows'); if (wfEl) wfEl.innerHTML = workflowCardsHtml();
     const scEl = $('#home-scenarios'); if (scEl) scEl.innerHTML = scenariosHtml((S.scenarios || []).slice(0, 4)) || '<div class="empty" style="grid-column:1/-1"><strong>暂无场景</strong></div>';
   }
 
@@ -458,13 +482,181 @@
         <div class="tool-grid" id="tool-grid">${toolGridHtml()}</div>
       </div>`;
   }
+  function workflowCardsHtml() {
+    const list = S.workflows || [];
+    if (!list.length) return '<div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div>';
+    return list.map((w) => {
+      const active = S.workflowId === w.id;
+      const inPorts = ((w.ports && w.ports.inputs) || []).map((p) => p.label).join(' · ') || '参数表单';
+      const outPorts = (w.outputsPreview || []).slice(0, 4).join(' · ') || '指标与结论';
+      const tint = w.id === 'bond_decision' ? 'blue' : (w.id === 'quote_settlement' ? 'green' : 'violet');
+      return `<article class="panel wf-card ${active ? 'active' : ''}" data-action="wf-select" data-workflow="${esc(w.id)}" role="button" tabindex="0" aria-pressed="${active ? 'true' : 'false'}">
+        <div class="wf-card-head">
+          <span class="icon-tile tint-${tint}" style="width:38px;height:38px">${icon(w.icon || 'layers', 19)}</span>
+          <div class="wf-card-title"><h3>${esc(w.name)}</h3><div class="wf-card-en">${esc(w.en || '')}</div></div>
+          <span class="badge ${w.priority === 'high' ? 'accent' : ''}">${esc(w.group || '')}</span>
+        </div>
+        <p class="wf-card-tagline">${esc(w.tagline || '')}</p>
+        <div class="wf-card-io">
+          <div class="wf-io-row"><span class="wf-io-label">输入</span><span class="wf-io-text">${esc(inPorts)}</span></div>
+          <div class="wf-io-row"><span class="wf-io-label out">输出</span><span class="wf-io-text">${esc(outPorts)}</span></div>
+        </div>
+        <div class="wf-card-foot"><span class="faint">${active ? '已选中，在下方填写并运行' : '点击选择此流程'}</span><span class="wf-card-cta">${active ? icon('check', 15) : icon('chevronRight', 15)}</span></div>
+      </article>`;
+    }).join('');
+  }
+
   function renderScenarios() {
     return `
       <div class="page">
         ${pageBanner()}
-        <div class="page-head"><div><h1>场景工作流</h1><p>把常见任务拆成可执行的步骤，串起多个工具。当前为引导式流程；每个步骤直接打开 V2 原生工具。</p></div></div>
-        <div class="scenario-grid" id="scenario-grid">${scenariosHtml(S.scenarios || []) || '<div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div>'}</div>
+        <div class="page-head"><div><h1>决策工作流</h1><p>不是把工具按钮串起来：选择业务场景与输入端口，工作流自动调用原生工具，算出预先指定的指标、核对清单和买入/卖出或调仓复核提示；全部本机计算，不自动下单。</p></div></div>
+        <div class="section-head"><h2>选择一个流程</h2><span class="sub">输入端口 → 原生计算 → 预置指标与规则结论</span></div>
+        <div class="wf-grid" id="wf-cards">${workflowCardsHtml()}</div>
+        <div class="native-layout" style="margin-top:16px">
+          <section class="panel native-form-panel" id="wf-form-root"><div class="empty"><span class="spinner"></span></div></section>
+          <section class="panel native-result-panel" id="wf-result-root">${workflowResultPlaceholder()}</section>
+        </div>
+        <details class="wf-legacy">
+          <summary>${icon('layers', 14)} 旧版引导式演练（仅演示点击步骤）</summary>
+          <div class="scenario-grid" style="margin-top:12px">${scenariosHtml(S.scenarios || []) || '<div class="empty" style="grid-column:1/-1"><span class="spinner"></span></div>'}</div>
+        </details>
       </div>`;
+  }
+
+  function workflowResultPlaceholder() {
+    return `<div class="empty result-empty">${icon('sparkles', 26)}<strong>结果将显示在这里</strong><span>选择流程、填写参数（或点「示例」自动运行），工作流会一次算出预设指标、核对清单和结论。</span></div>`;
+  }
+
+  function renderWorkflowForm() {
+    const wf = currentWorkflow();
+    const root = $('#wf-form-root'); if (!root) return;
+    if (!wf) { root.innerHTML = '<div class="empty"><span class="spinner"></span></div>'; return; }
+    const key = wfKey(wf.id); const spec = S.specs[key];
+    if (!spec) { root.innerHTML = '<div class="empty"><span class="spinner"></span></div>'; return; }
+    const form = currentForm(key);
+    const sections = (spec.sections || []).map((sec) => `
+      <section class="form-section">
+        <div class="form-section-head"><h3>${esc(sec.title || '')}</h3>${sec.desc ? `<p>${esc(sec.desc)}</p>` : ''}</div>
+        <div class="field-grid">${(sec.fields || []).map((f) => fieldHtml(f, form[f.key], key)).join('')}</div>
+      </section>`).join('');
+    const notes = (spec.notes || []).length ? `<div class="spec-notes"><div class="spec-notes-title">${icon('info', 13)} 说明</div><ul>${spec.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : '';
+    const ports = spec.ports || {}; const inPorts = ports.inputs || []; const outPort = (ports.outputs || [])[0] || {};
+    const portHtml = inPorts.length ? `<div class="wf-port-line">${inPorts.map((p) => `<span class="wf-port-chip">${icon('arrowUpRight', 12)} ${esc(p.label)} <em>${esc(p.hint || '')}</em></span>`).join('')}</div>` : '';
+    const outLabels = (spec.outputsPreview || []).length ? `<div class="wf-preview"><span class="wf-preview-label">预置结果</span><div class="chips">${spec.outputsPreview.map((x) => `<span class="badge">${esc(x)}</span>`).join('')}</div></div>` : '';
+    const research = spec.research || {};
+    const basis = research.basis ? `<div class="wf-basis">${icon('info', 13)} <span>${esc(research.basis)}</span></div>` : '';
+    const apiHint = outPort.api ? `<div class="wf-api-hint">端口：<span class="mono">${esc(outPort.api)}</span> · 当前数据源：本地手工（接入 iFinD/Wind/内部接口后可由端口带入）</div>` : '';
+    const running = !!S.workflowRunning;
+    root.innerHTML = `<div class="wf-form-head"><div class="wf-form-title"><h2>${esc(wf.name)}</h2><p>${esc(wf.desc || '')}</p></div>${outLabels}${portHtml}${apiHint}${basis}</div>${sections}${notes}
+      <div class="form-actions">
+        <button class="btn ghost" data-action="wf-reset" data-workflow="${esc(wf.id)}">重置</button>
+        <button class="btn ghost" data-action="wf-sample" data-workflow="${esc(wf.id)}">${icon('sparkles', 14)} 示例</button>
+        <span class="spacer"></span>
+        <button class="btn primary" data-action="wf-run" data-workflow="${esc(wf.id)}" ${running ? 'disabled' : ''}>${running ? '<span class="spinner" style="width:12px;height:12px;border-width:1.5px"></span> 运行中…' : esc(spec.submitLabel || '运行工作流')}</button>
+      </div>`;
+  }
+
+  function renderWorkflowResult() {
+    const wf = currentWorkflow();
+    const root = $('#wf-result-root'); if (!root) return;
+    if (!wf) { root.innerHTML = workflowResultPlaceholder(); return; }
+    const result = (S.workflowResults || {})[wf.id];
+    if (!result) { root.innerHTML = workflowResultPlaceholder(); return; }
+    if (result.ok === false) {
+      const msg = result.error || '执行失败';
+      root.innerHTML = `<div class="notice error">${icon('alert', 16)}<div><strong>执行失败</strong><div style="margin-top:2px">${esc(msg)}</div></div></div>`;
+      return;
+    }
+    const verdict = result.verdict || {};
+    const parts = [];
+    parts.push(`<div class="wf-verdict ${esc(verdict.tone || 'neutral')}">
+      <div class="wf-verdict-head"><span class="wf-verdict-label">${esc(verdict.label || '已完成')}</span><span class="wf-verdict-kind">规则化交易前核对 · 不自动下单</span></div>
+      <p>${esc(verdict.summary || '')}</p>
+    </div>`);
+    if ((result.warnings || []).length) {
+      parts.push(`<div class="notice warn">${icon('alert', 15)}<div><strong>提示（${result.warnings.length}）</strong><ul>${result.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div></div>`);
+    }
+    if ((result.metrics || []).length) {
+      parts.push(`<div class="metric-grid">${result.metrics.map((m) => `<div class="metric-card"><div class="m-label">${esc(m.label)}</div><div class="m-value">${esc(m.value)}${m.unit ? `<span class="m-unit">${esc(m.unit)}</span>` : ''}</div></div>`).join('')}</div>`);
+    }
+    if ((result.checks || []).length) {
+      const statusLabels = { good: '通过', bad: '需注意', neutral: '参考' };
+      parts.push(`<div class="wf-checks"><div class="wf-section-title">核对清单</div>${result.checks.map((c) => `<div class="wf-check ${esc(c.status || 'neutral')}">
+        <span class="wf-check-icon">${icon(c.status === 'good' ? 'check' : (c.status === 'bad' ? 'alert' : 'info'), 14)}</span>
+        <div class="wf-check-body"><div class="wf-check-head"><strong>${esc(c.label || '')}</strong><span class="wf-check-status">${esc(statusLabels[c.status] || '参考')}</span></div>
+        <div class="wf-check-detail">${esc(c.detail || '')}</div>${c.rule ? `<div class="wf-check-rule">${esc(c.rule)}</div>` : ''}</div>
+      </div>`).join('')}</div>`);
+    }
+    (result.tables || []).forEach((tb) => {
+      if (!tb || typeof tb !== 'object') return;
+      const cols = tb.columns || [];
+      const hl = new Set(tb.highlight_rows || []);
+      const rows = tb.rows || [];
+      const head = cols.map((c) => `<th class="${c.align === 'right' ? 'num' : ''}">${esc(c.label ?? c.key)}</th>`).join('');
+      const body = rows.map((row, ri) => `<tr class="${hl.has(ri) ? 'hl' : ''}">${cols.map((c) => {
+        const v = row[c.key] ?? '';
+        return `<td class="${c.align === 'right' ? 'num' : ''}">${esc(v)}</td>`;
+      }).join('')}</tr>`).join('');
+      parts.push(`<div class="result-table-block"><div class="result-table-head"><h3>${esc(tb.title || '结果')}</h3><span class="badge">${rows.length} 行</span></div>${tb.note ? `<div class="table-note">${esc(tb.note)}</div>` : ''}<div class="table-wrap result-table-wrap"><table class="result-table"><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length || 1}" class="empty-cell">无数据行</td></tr>`}</tbody></table></div></div>`);
+    });
+    (result.textBlocks || []).forEach((tb, idx) => {
+      parts.push(`<div class="output-block"><div class="output-head"><span>${esc(tb.title || '输出')}</span><button class="btn sm ghost" data-action="copy-wf-text" data-idx="${idx}">${icon('copy', 13)} 复制</button></div><pre class="output-pre">${esc(tb.text || '')}</pre></div>`);
+    });
+    if ((result.steps || []).length) {
+      parts.push(`<div class="wf-trace"><span class="faint">执行链</span>${result.steps.map((st) => `<span class="wf-trace-step">${esc(st.title || st.tool || '步骤')}<em>${esc(st.tool || '')}</em></span>`).join('<span class="ss-arrow">→</span>')}</div>`);
+    }
+    if ((result.nextActions || []).length) {
+      parts.push(`<div class="wf-next"><div class="wf-section-title">下一步（人工复核 / 操作）</div><div class="chips">${result.nextActions.map((a) => `<button class="btn sm" data-action="open-tool" data-tool="${esc(a.tool)}">${esc(a.label || toolName(a.tool))} ${icon('chevronRight', 12)}</button>`).join('')}</div></div>`);
+    }
+    if ((result.notes || []).length) {
+      parts.push(`<div class="spec-notes"><div class="spec-notes-title">${icon('info', 13)} 口径与限制</div><ul>${result.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`);
+    }
+    if (!parts.length) parts.push(`<div class="notice info">${icon('check', 15)}<div>已完成，没有可显示的结果。</div></div>`);
+    root.innerHTML = parts.join('');
+  }
+
+  function renderFormFor(id) {
+    if (String(id).startsWith('wf:')) {
+      if (S.page === 'scenarios') { renderWorkflowForm(); renderWorkflowResult(); }
+    } else {
+      renderNativeForm(id);
+    }
+  }
+
+  async function runWorkflow(id, opts = {}) {
+    if (S.workflowRunning) return;
+    const wf = currentWorkflow(id); if (!wf) return;
+    const key = wfKey(id);
+    try { await ensureWorkflowSpec(id); } catch (err) { toast(err.message || '加载工作流失败', 'error'); return; }
+    S.workflowRunning = true;
+    if (S.page === 'scenarios' && S.workflowId === id) renderWorkflowForm();
+    try {
+      const res = await api('/api/workflows/' + encodeURIComponent(id) + '/run', { method: 'POST', body: currentForm(key) });
+      S.workflowResults[id] = res;
+      if (res && res.ok === false) toast(res.error || '工作流执行失败', 'error');
+      else if (!opts.silent) toast('工作流完成：' + ((res && res.verdict && res.verdict.label) || wf.name));
+    } catch (err) {
+      S.workflowResults[id] = { ok: false, error: err.message || '工作流执行失败' };
+      toast(err.message || '工作流执行失败', 'error');
+    } finally {
+      S.workflowRunning = false;
+      if (S.page === 'scenarios' && S.workflowId === id) { renderWorkflowForm(); renderWorkflowResult(); }
+    }
+  }
+
+  async function selectWorkflow(id) {
+    if (!currentWorkflow(id)) return;
+    S.workflowId = id;
+    try { await ensureWorkflowSpec(id); } catch (err) { toast(err.message || '加载工作流失败', 'error'); return; }
+    if (S.page === 'scenarios') render();
+  }
+
+  async function openWorkflow(id) {
+    if (!currentWorkflow(id)) return;
+    S.scenario = null; S.workflowId = id;
+    try { await ensureWorkflowSpec(id); } catch (err) { toast(err.message || '加载工作流失败', 'error'); return; }
+    if (location.hash !== '#/scenarios') location.hash = '#/scenarios'; else render();
   }
 
   function renderData() {
@@ -837,7 +1029,8 @@
     const items = [];
     for (const p of PAGES) items.push({ group: '页面', label: p.label, sub: p.sub, icon: p.icon, hash: p.hash });
     for (const t of S.native) items.push({ group: '工具', label: t.name, sub: t.group || '', icon: t.icon || 'grid', tool: t.id });
-    for (const sc of S.scenarios || []) items.push({ group: '场景', label: sc.name, sub: sc.tagline || '', icon: 'layers', hash: '#/scenarios' });
+    for (const w of S.workflows || []) items.push({ group: '工作流', label: w.name, sub: w.tagline || '', icon: w.icon || 'layers', wf: w.id });
+    for (const sc of S.scenarios || []) items.push({ group: '演练', label: sc.name, sub: sc.tagline || '', icon: 'layers', hash: '#/scenarios' });
     if (!q) return items;
     return items.filter((it) => `${it.label} ${it.sub || ''}`.toLowerCase().includes(q));
   }
@@ -869,11 +1062,19 @@
   function paletteChoose(index) {
     const items = paletteItems(); const it = items[index]; if (!it) return;
     S.paletteOpen = false; S.paletteQuery = ''; S.paletteSel = 0; renderPalette();
-    if (it.tool) { S.scenario = null; openNativeTool(it.tool); } else if (it.hash) { S.scenario = null; location.hash = it.hash; }
+    if (it.tool) { S.scenario = null; openNativeTool(it.tool); }
+    else if (it.wf) { S.scenario = null; S.workflowId = it.wf; if (location.hash !== '#/scenarios') location.hash = '#/scenarios'; else render(); }
+    else if (it.hash) { S.scenario = null; location.hash = it.hash; }
   }
 
   // ---------------------------------------------------------------- events
   const onClickActions = {
+    'wf-select': (el) => selectWorkflow(el.dataset.workflow),
+    'wf-open': (el) => openWorkflow(el.dataset.workflow),
+    'wf-run': (el) => runWorkflow(el.dataset.workflow),
+    'wf-reset': (el) => { const id = el.dataset.workflow; const wf = currentWorkflow(id); if (!wf) return; const key = wfKey(id); const spec = S.specs[key] || {}; S.forms[key] = deep(spec.defaults || {}); S.workflowResults[id] = null; renderWorkflowForm(); renderWorkflowResult(); toast('已重置为默认参数'); },
+    'wf-sample': async (el) => { const id = el.dataset.workflow; const wf = currentWorkflow(id); if (!wf) return; const key = wfKey(id); const spec = S.specs[key] || {}; S.forms[key] = deep(spec.sample || spec.defaults || {}); S.workflowResults[id] = null; renderWorkflowForm(); renderWorkflowResult(); await runWorkflow(id, { silent: true }); toast('已载入示例并运行'); },
+    'copy-wf-text': (el) => { const wf = currentWorkflow(); const res = wf ? (S.workflowResults || {})[wf.id] : null; const idx = Number(el.dataset.idx); if (res && res.textBlocks && res.textBlocks[idx]) copyText(res.textBlocks[idx].text || '', '已复制'); },
     'nav': (el) => { S.scenario = null; location.hash = el.dataset.hash || '#/home'; },
     'open-tool': (el) => { S.scenario = null; openNativeTool(el.dataset.tool); },
     'start-scenario': (el) => startScenario(el.dataset.scenario),
@@ -912,9 +1113,9 @@
         } catch (err) { toast(err.message || '截图识别失败', 'error'); }
       }
     },
-    'add-row': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const f = fieldSpec(id, key); if (!f) return; const rows = currentForm(id)[key]; if (!Array.isArray(rows)) setField(id, key, []); const item = {}; (f.columns || []).forEach((c) => { item[c.key] = c.type === 'number' ? '' : ''; }); currentForm(id)[key].push(item); renderNativeForm(id); },
-    'del-row': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const ri = Number(el.dataset.row); const rows = currentForm(id)[key]; if (Array.isArray(rows)) { rows.splice(ri, 1); renderNativeForm(id); } },
-    'drop-image': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const i = Number(el.dataset.index); const spec = fieldSpec(id, key); if (!spec) return; if ((spec.type || '') === 'images') { const arr = currentForm(id)[key]; if (Array.isArray(arr)) { arr.splice(i, 1); renderNativeForm(id); } } else { setField(id, key, null); renderNativeForm(id); } },
+    'add-row': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const f = fieldSpec(id, key); if (!f) return; const rows = currentForm(id)[key]; if (!Array.isArray(rows)) setField(id, key, []); const item = {}; (f.columns || []).forEach((c) => { item[c.key] = c.type === 'number' ? '' : ''; }); currentForm(id)[key].push(item); renderFormFor(id); },
+    'del-row': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const ri = Number(el.dataset.row); const rows = currentForm(id)[key]; if (Array.isArray(rows)) { rows.splice(ri, 1); renderFormFor(id); } },
+    'drop-image': (el) => { const id = el.dataset.tool; const key = el.dataset.field; const i = Number(el.dataset.index); const spec = fieldSpec(id, key); if (!spec) return; if ((spec.type || '') === 'images') { const arr = currentForm(id)[key]; if (Array.isArray(arr)) { arr.splice(i, 1); renderFormFor(id); } } else { setField(id, key, null); renderFormFor(id); } },
   };
 
   async function onClick(e) {
@@ -934,8 +1135,9 @@
     const t = e.target;
     if (t.id === 'tool-search') { S.toolQuery = t.value; const grid = $('#tool-grid'); if (grid) grid.innerHTML = toolGridHtml(); return; }
     if (t.id === 'palette-input') { S.paletteQuery = t.value; S.paletteSel = 0; const list = $('#palette-list'); if (list) list.innerHTML = paletteListHtml(paletteItems()); return; }
-    if (S.page !== 'tool') return;
-    const id = S.toolId;
+    if (S.page !== 'tool' && S.page !== 'scenarios') return;
+    const id = S.page === 'tool' ? S.toolId : (S.workflowId ? wfKey(S.workflowId) : '');
+    if (!id) return;
     if (t.dataset.field !== undefined && t.dataset.field !== '' && t.tagName !== 'SELECT') {
       setField(id, t.dataset.field, t.type === 'checkbox' ? t.checked : t.value);
       return;
@@ -947,15 +1149,16 @@
   async function onChange(e) {
     const t = e.target;
     if (t.dataset.settingNumber) { await saveSettingNumber(t.dataset.settingNumber, t.value); return; }
-    if (S.page !== 'tool') { if (t.id === 'inbox-kind') return; return; }
-    const id = S.toolId;
+    if (S.page !== 'tool' && S.page !== 'scenarios') { if (t.id === 'inbox-kind') return; return; }
+    const id = S.page === 'tool' ? S.toolId : (S.workflowId ? wfKey(S.workflowId) : '');
+    if (!id) return;
     if (t.tagName === 'SELECT' && t.dataset.field) { setField(id, t.dataset.field, t.value); return; }
     if (t.type === 'checkbox' && t.dataset.field && t.dataset.field !== '') { setField(id, t.dataset.field, t.checked); return; }
     if (t.dataset.fileField) {
       const file = t.files && t.files[0]; if (!file) return;
       const b64 = await readFileBase64(file);
       setField(id, t.dataset.fileField, { name: file.name, base64: b64 });
-      renderNativeForm(id); return;
+      renderFormFor(id); return;
     }
     if (t.dataset.imageField) {
       const files = Array.from(t.files || []); if (!files.length) return;
@@ -964,7 +1167,7 @@
       for (const file of files) list.push({ name: file.name, base64: await readFileBase64(file) });
       if (multiple) { const cur = Array.isArray(currentForm(id)[t.dataset.imageField]) ? currentForm(id)[t.dataset.imageField] : []; setField(id, t.dataset.imageField, cur.concat(list)); }
       else setField(id, t.dataset.imageField, list[0]);
-      renderNativeForm(id); return;
+      renderFormFor(id); return;
     }
     if (t.dataset.importField) {
       const file = t.files && t.files[0]; if (!file) return;
@@ -973,9 +1176,9 @@
         const b64 = await readFileBase64(file);
         const res = await apiStrict('/api/native/import', { method: 'POST', body: { file: { name: file.name, base64: b64 }, columns: f.columns || [] } });
         setField(id, t.dataset.importField, res.rows || []);
-        renderNativeForm(id);
+        renderFormFor(id);
         toast(`已导入 ${res.totalRows ?? (res.rows || []).length} 行${res.sheet ? '（' + res.sheet + '）' : ''}` + ((res.warnings || []).length ? '，请查看提示' : ''));
-        if ((res.warnings || []).length) { S.results[id] = { ok: true, warnings: res.warnings, metrics: [], tables: [] }; renderNativeResult(id); }
+        if ((res.warnings || []).length) { S.results[id] = { ok: true, warnings: res.warnings, metrics: [], tables: [] }; if (!String(id).startsWith('wf:')) renderNativeResult(id); }
       } catch (err) { toast(err.message || '导入失败', 'error'); }
       return;
     }
@@ -1105,7 +1308,14 @@
         if (S.page === 'tool' && S.toolId === id) { renderNativeForm(id); renderNativeResult(id); }
       })();
     }
-    if (S.page === 'scenarios' && !S.scenarios) ensureScenarios().then(() => { if (S.page === 'scenarios') render(); });
+    if (S.page === 'scenarios') {
+      ensureWorkflows().then(async () => {
+        if (!S.workflowId && S.workflows && S.workflows.length) S.workflowId = S.workflows[0].id;
+        if (S.workflowId) { try { await ensureWorkflowSpec(S.workflowId); } catch (e) { toast(e.message || '加载工作流失败', 'error'); } }
+        if (S.page === 'scenarios') { const cards = $('#wf-cards'); if (cards) cards.innerHTML = workflowCardsHtml(); renderWorkflowForm(); renderWorkflowResult(); }
+      });
+      if (!S.scenarios) ensureScenarios().then(() => { if (S.page === 'scenarios') render(); });
+    }
     if (S.page === 'settings' && !S.settingsData) ensureSettings().then(() => { if (S.page === 'settings') render(); });
     updateNativeCountUI();
   }
@@ -1132,14 +1342,20 @@
   async function bootstrap() {
     applyTheme();
     try { await loadState(); } catch (e) { toast('无法连接工作台服务: ' + e.message, 'error'); }
-    try { await Promise.all([ensureScenarios(), ensureProviders()]); } catch (e) { /* ignore */ }
+    try { await Promise.all([ensureScenarios(), ensureWorkflows(), ensureProviders()]); } catch (e) { /* ignore */ }
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
     document.addEventListener('change', onChange);
     document.addEventListener('submit', onSubmit);
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('hashchange', onRouteChange);
-    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'system') applyTheme(); });
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      const onSchemeChange = () => { if (S.theme === 'system') applyTheme(); };
+      // Safari 13 (macOS 10.15) only has the legacy addListener API.
+      if (mq.addEventListener) mq.addEventListener('change', onSchemeChange);
+      else if (mq.addListener) mq.addListener(onSchemeChange);
+    }
     onRouteChange();
     setInterval(poll, 60000);
     if (S.state?.updateConfig?.checkOnVisit !== false) {

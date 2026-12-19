@@ -310,6 +310,18 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if path == "/api/scenarios":
                 self._json(200, {"scenarios": ctx.scenarios})
                 return
+            if path == "/api/workflows":
+                from . import workflows
+
+                self._json(200, {"ok": True, "workflows": workflows.list_workflows()})
+                return
+            m = re.match(r"^/api/workflows/([^/]+)$", path)
+            if m:
+                from . import workflows
+
+                wf_id = urllib.parse.unquote(m.group(1))
+                self._json(200, {"ok": True, "workflow": workflows.get_workflow(wf_id), "version": paths.read_version()})
+                return
             if path == "/api/providers":
                 self._json(200, provider_summary())
                 return
@@ -403,6 +415,14 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 params = body.get("params") if isinstance(body.get("params"), dict) else {}
                 result = query_provider(provider, action, params)
                 self._json(200, {"ok": bool(result.ok), "data": _jsonable(result.data), "error": result.error, "meta": _jsonable(result.meta)})
+                return
+            m = re.match(r"^/api/workflows/([^/]+)/run$", path)
+            if m:
+                from . import workflows
+
+                wf_id = urllib.parse.unquote(m.group(1))
+                result = workflows.run_workflow(wf_id, body)
+                self._json(200, result)
                 return
             m = re.match(r"^/api/native/tool/([^/]+)/run$", path)
             if m:

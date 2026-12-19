@@ -17,11 +17,12 @@
   - 分析计算：债券计算器、国债期货基差、组合风险快照、投标/中标统计、WACC 批量计算
 - **统一外壳与原生工具页**：飞书/Apple 风格设计系统（浅色/深色、侧栏+顶栏、卡片、⌘K 命令面板、Toast、响应式）；每个工具是同一套表单 → 结果指标 → 结果表格 → 文本输出 → 下载的交互，无 iframe。
 - **离线优先**：后端仅 Python 标准库，前端无框架/无 CDN/无网络字体；除更新检查外不发起外部网络请求。
-- **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、场景工作流（5 个内置场景包 + 用户自定义场景；「开始」进入演练模式：自动用各工具内置示例填好并跑完每一步，显示步骤条与结果，可随时退出或重跑）。
+- **决策工作流（v0.4.0）**：3 个可运行流程——**单券交易决策**（自动算净价/全价、YTM、修正久期、凸性、DV01、持有收益与 ±50bp 情景，并给出买入/卖出复核结论）、**单券报价与结算**（收益率↔净价、结算金额与可复制交易要素）、**持仓风险与调仓复核**（组合久期、DV01、集中度、非 AAA 占比与个券调仓提示）。输入端口 → 原生计算 → 预置指标 → 明示规则核对 → 下一步人工复核；详见 [docs/WORKFLOWS.md](docs/WORKFLOWS.md)。
+- **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、旧版引导式场景演练（5 个内置场景包 + 用户自定义场景；v0.4.0 起折叠在决策工作流页底部，自动用各工具内置示例填好并跑完每一步）。
 - **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
 - **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
 - **自动更新**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → 下次启动原子应用（备份 + 回滚）。
-- **可选 OCR**：投标簿记 / 报价要素的截图识别使用仓库自带的 OCR 桥（RapidOCR 文本框 + 内置表格重建）；OCR 环境可选安装，未安装时文本/表格路径照常可用。
+- **可选 OCR**：投标簿记 / 报价要素的截图识别使用仓库自带的 OCR 桥，引擎为 **RapidOCR 1.4.4（ONNX Runtime + OpenCV + Pillow）** 并内置表格重建（不是 Apple Vision/Tesseract）；OCR 环境可选安装，未安装时文本/表格路径照常可用。v0.4.0 已在 macOS Sonoma + Python 3.11.9 上验证 `ocr_helper.py --check` 返回 `{"ok": true, "engine": "rapidocr"}`。
 
 > 旧工具仓库（`../境内债制表工具`、`../bidbook_tool` 等）保持原样、仅作参考；V2 运行不再需要它们。旧版 `tools.json` + `app/manager.py` 子服务能力仅作兼容保留，前台不再使用。
 
@@ -37,6 +38,21 @@
    ```bash
    python3 scripts/setup_envs.py --env ocr    # 建议 Python 3.11 / 3.12
    ```
+4. 本地 macOS 应用（**不走 App Store、无需开发者证书**，三种外壳均已试做，详见 [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md)）：
+   - **推荐 Swift 原生 WKWebView**（独立窗口、自定义图标/菜单）：
+     ```bash
+     xcode-select --install   # 免费 Command Line Tools，仅构建时需要
+     bash scripts/make_swift_mac_app.sh --app "$HOME/Applications/固收工作台 Swift.app" --port 8790
+     ```
+   - **pywebview + WKWebView**（Python 桌面壳，需先建 venv 安装 `pywebview==5.4` 与 PyObjC；见 docs/LOCAL_APPS.md）：
+     ```bash
+     bash scripts/make_webview_mac_app.sh --venv "$HOME/.fiw2/runtime/envs/desktop" --app "$HOME/Applications/固收工作台 WebView.app"
+     ```
+   - **AppleScript 启动器**（无需 Xcode/CLT，打开默认浏览器；`osacompile` 生成，ad-hoc 签名）：
+     ```bash
+     bash scripts/make_local_mac_app.sh --app "$HOME/Applications/固收工作台.app" --port 8790
+     ```
+   - 或 Safari 17+ 打开工作台后 **文件 → 添加到程序坞…** 生成无地址栏 Web App。所有 `.app` 均只做 ad-hoc 签名：本机自用无需证书，对外分发时才需考虑 Gatekeeper 放行或 Developer ID + 公证。
 
 ### Windows（已验证）
 
@@ -96,13 +112,14 @@ fixed-income-workbench-v2/
 │   │   ├── settlement.py listing.py wacc.py bondtable.py bidbook.py quoteline.py
 │   │   ├── xlsx.py common.py import_table.py ocr.py ocr_helper.py bondtable_mapping.json
 │   ├── providers/           # Provider 协议与数据源能力目录
-│   ├── scenarios/           # 场景工作流 JSON
+│   ├── scenarios/           # 旧版引导式演练场景 JSON
+│   ├── workflows/           # ★ 决策工作流引擎（bond_decision / quote_settlement / portfolio_review）
 │   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 103 条 unittest（test_workbench.py + test_native.py + test_providers.py）
+├── tests/                   # 121 条 unittest（test_workbench + test_native + test_providers + test_workflows）
 ├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
-└── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV
+└── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV / WORKFLOWS
 ```
 
 ---
@@ -118,7 +135,10 @@ fixed-income-workbench-v2/
 | POST | `/api/native/tool/{id}/run` | 运行原生工具；文件结果归档到 `~/.fiw2/exports/` |
 | POST | `/api/native/tool/bidbook/ocr` | 投标表截图 → OCR 表格行 |
 | POST | `/api/native/import` | Excel/CSV → 表格字段数据行 |
-| GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 场景 / 数据源（含可调用动作清单）/ 最近产物 |
+| GET | `/api/workflows` | 决策工作流列表（含端口、预置输出与调研来源） |
+| GET | `/api/workflows/{id}` | 单个工作流规格（sections / defaults / sample / ports / research） |
+| POST | `/api/workflows/{id}/run` | 运行工作流；返回 verdict、指标卡、核对清单、表格、可复制文本、执行链与下一步 |
+| GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 旧版演练 / 数据源（含可调用动作清单）/ 最近产物 |
 | POST | `/api/providers/query` | 只读数据源查询：`{provider, action, params}`（需本机凭据/SDK） |
 | GET/POST/DELETE | `/api/inbox` | 本地收件箱 |
 | GET/POST | `/api/settings` | 更新设置与运行信息（含 OCR 状态） |
@@ -142,11 +162,11 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 103 条：服务/更新/原生工具/数据源适配器
+python -m unittest discover -s tests -v       # 121 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.3.0.zip + SHA256SUMS.txt
-gh release create v0.3.0 dist/fiw2-v0.3.0.zip dist/SHA256SUMS.txt --title "v0.3.0" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.4.0.zip + SHA256SUMS.txt
+gh release create v0.4.0 dist/fiw2-v0.4.0.zip dist/SHA256SUMS.txt --title "v0.4.0" --notes-file CHANGELOG.md
 ```
 
 ## 文档
@@ -156,6 +176,8 @@ gh release create v0.3.0 dist/fiw2-v0.3.0.zip dist/SHA256SUMS.txt --title "v0.3.
 - [docs/TERMINAL_API_RESEARCH.md](docs/TERMINAL_API_RESEARCH.md) — 金融终端 API/MCP 调研
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — Windows 实测 + macOS 清单
 - [docs/ENV.md](docs/ENV.md) — 环境与离线部署（OCR 可选环境）
+- [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — 固收交易流程调研、可自动化环节、决策工作流设计与 API
+- [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md) — macOS 本地应用外壳方案对比（Swift / pywebview / AppleScript / Safari Web App）
 
 ## 许可
 
