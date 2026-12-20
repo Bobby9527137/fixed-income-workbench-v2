@@ -3,13 +3,13 @@
 #
 # 用法（任选其一）：
 #   1) 在仓库目录内：bash scripts/install_macos.sh
-#   2) 独立运行（自动从 GitHub 下载 v0.5.2 源码）：
-#        bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.2/scripts/install_macos.sh)"
-# 环境变量：FIW2_TAG（默认 v0.5.2）、FIW2_PORT（默认 8790）、FIW2_INSTALL_DIR、FIW2_APP_PATH、FIW2_PYTHON。
+#   2) 独立运行（自动从 GitHub 下载 v0.5.3 源码）：
+#        bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.3/scripts/install_macos.sh)"
+# 环境变量：FIW2_TAG（默认 v0.5.3）、FIW2_PORT（默认 8790）、FIW2_INSTALL_DIR、FIW2_APP_PATH、FIW2_PYTHON。
 set -euo pipefail
 
 REPO="Bobby9527137/fixed-income-workbench-v2"
-TAG="${FIW2_TAG:-v0.5.2}"
+TAG="${FIW2_TAG:-v0.5.3}"
 PORT="${FIW2_PORT:-8790}"
 INSTALL_DIR="${FIW2_INSTALL_DIR:-$HOME/fixed-income-workbench-v2}"
 APP="${FIW2_APP_PATH:-$HOME/Applications/固收工作台.app}"
@@ -45,7 +45,7 @@ else
   fi
 fi
 if [ ! -f "$SOURCE_DIR/start.py" ] || [ ! -f "$SOURCE_DIR/scripts/make_local_mac_app.sh" ]; then
-  echo "找不到工作台源码或 scripts/make_local_mac_app.sh。请确认使用的是 v0.5.2 及以上版本。" >&2
+  echo "找不到工作台源码或 scripts/make_local_mac_app.sh。请确认使用的是 v0.5.3 及以上版本。" >&2
   exit 1
 fi
 echo "源码: $SOURCE_DIR"

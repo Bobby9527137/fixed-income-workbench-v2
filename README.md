@@ -34,7 +34,7 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.2.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.2/scripts/install_macos.sh"'
+> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.3.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.3/scripts/install_macos.sh"'
 > ```
 > 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
@@ -173,8 +173,8 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 python -m unittest discover -s tests -v       # 136 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.5.2.zip + SHA256SUMS.txt
-gh release create v0.5.2 dist/fiw2-v0.5.2.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.2" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.5.3.zip + SHA256SUMS.txt
+gh release create v0.5.3 dist/fiw2-v0.5.3.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.3" --notes-file CHANGELOG.md
 ```
 
 ## 文档
