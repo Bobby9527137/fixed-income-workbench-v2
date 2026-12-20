@@ -168,6 +168,12 @@ def get_state() -> dict[str, Any]:
         state["stagedVersion"] = pending.get("version")
     else:
         state.pop("stagedVersion", None)
+    latest = str(state.get("latest") or "").strip()
+    if latest:
+        try:
+            state["hasUpdate"] = is_newer(latest, current)
+        except ValueError:
+            pass
     return state
 
 
@@ -478,7 +484,7 @@ def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: s
 # --------------------------------------------------------------------------
 def apply_pending_update(root: Path | None = None) -> dict[str, Any] | None:
     """Apply a staged update to <root>/app and <root>/VERSION. Returns info or None."""
-    root_dir = (root or paths.ROOT).resolve()
+    root_dir = Path(root or paths.ROOT).resolve()
     pending = _read_json(_pending_file())
     if not pending:
         return None

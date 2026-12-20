@@ -79,6 +79,24 @@ class UpdateV054Tests(unittest.TestCase):
         self.assertTrue(state["staged"])
         sched.assert_called_once()
 
+    def test_apply_pending_accepts_string_root_and_recomputes_has_update(self):
+        root = paths.home() / "fake-root"
+        (root / "app").mkdir(parents=True)
+        (root / "app" / "main.py").write_text("# old\n", encoding="utf-8")
+        (root / "VERSION").write_text("0.0.1\n", encoding="utf-8")
+        staged = paths.updates_dir() / "staged" / "0.0.2"
+        (staged / "app").mkdir(parents=True)
+        (staged / "app" / "main.py").write_text("# new\n", encoding="utf-8")
+        (staged / "VERSION").write_text("0.0.2\n", encoding="utf-8")
+        updater._write_json(updater._pending_file(), {"version": "0.0.2"})
+        updater._write_json(updater._state_file(), {"latest": "0.0.2", "hasUpdate": True, "restarting": True})
+        info = updater.apply_pending_update(str(root))
+        self.assertEqual(info["applied"], "0.0.2")
+        state = updater.get_state()
+        self.assertFalse(state["hasUpdate"])
+        self.assertFalse(state["staged"])
+        self.assertFalse(state.get("restarting", False))
+
     def test_default_settings_include_mirror(self):
         self.assertEqual(config.default_settings({"update": {}})["update"]["mirror"], "")
         self.assertTrue(config.default_settings({"update": {}})["update"]["autoApply"])

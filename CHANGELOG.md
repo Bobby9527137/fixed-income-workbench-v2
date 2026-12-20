@@ -23,7 +23,8 @@
   - 新增 `app/remote_assist.py`：配对码校验（常量时间比较）、HttpOnly cookie、反向代理到本机工作台（重写 Host/Origin，所有操作在被协助端本机执行）；远程标签页不能调用会话控制/心跳接口；
   - 使用说明 `docs/REMOTE.md`。
 - **快速开始一键覆盖安装**：安装器无论旧版本（包括从已安装目录内直接运行），都先把新源码完整复制到临时目录，再整体替换 `~/fixed-income-workbench-v2`；不会残留旧版程序文件；`~/.fiw2` 中的用户数据、导出产物和设置保留不变。安装日志明确提示覆盖范围。
-- 新增 `tests/test_v054_features.py`（7 条：镜像 URL 模板、asset digest 优先、手动应用重启、远程配对/proxy/cookie/Origin 重写、心跳过期、主控端本地启用），全套 **143 条**单测通过。
+- 修复更新后状态残留：应用成功后更新状态会重新计算 `hasUpdate`，不再残留“发现 vX”提示；非 macOS LaunchAgent 回退路径修正 `apply_pending_update` 接受字符串路径并使用实际监听端口 `FIW2_PORT`，避免自定义端口更新后服务跑到默认端口。
+- 新增 `tests/test_v054_features.py`（8 条：镜像 URL 模板、asset digest 优先、手动应用重启、字符串根目录应用与 hasUpdate 重算、远程配对/proxy/cookie/Origin 重写、心跳过期、主控端本地启用），全套 **144 条**单测通过。
 - 版本号、安装器默认 tag、文档更新到 `v0.5.4`。
 
 ## v0.5.3 (2026-12-20)

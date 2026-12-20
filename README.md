@@ -126,7 +126,7 @@ fixed-income-workbench-v2/
 │   ├── workflows/           # ★ 决策工作流引擎（bond_decision / quote_settlement / portfolio_review）
 │   └── web/                 # 原生 SPA：index.html / assets/app.js + guide.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 143 条 unittest（test_workbench + test_native + test_providers + test_workflows）
+├── tests/                   # 144 条 unittest（test_workbench + test_native + test_providers + test_workflows）
 ├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
 └── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV / WORKFLOWS
@@ -175,7 +175,7 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 143 条：服务/更新/原生工具/数据源适配器/决策工作流
+python -m unittest discover -s tests -v       # 144 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
 python scripts/build_release.py               # dist/fiw2-v0.5.4.zip + SHA256SUMS.txt

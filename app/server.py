@@ -631,6 +631,7 @@ def run_server(
     if server is None:
         raise RuntimeError(f"无法绑定端口 {desired}–{desired + 19}: {last_error}")
     actual_port = server.server_address[1]
+    os.environ["FIW2_PORT"] = str(actual_port)
     url = f"http://127.0.0.1:{actual_port}/"
     print(f"固收工作台 V2 {paths.read_version()} 运行中: {url}", flush=True)
     print(f"数据目录: {paths.home()}", flush=True)
