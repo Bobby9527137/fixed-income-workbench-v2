@@ -37,7 +37,7 @@ if [ -n "$SCRIPT_DIR" ] && [ -f "${SCRIPT_DIR}/../start.py" ] && [ -f "${SCRIPT_
 else
   say "从 GitHub 下载 ${REPO} ${TAG} 源码"
   TMP_SRC="$(mktemp -d)"
-  curl -fsSL --retry 3 "https://github.com/${REPO}/archive/refs/tags/${TAG}.tar.gz" -o "$TMP_SRC/src.tar.gz"
+  curl --http1.1 -fsSL --retry 5 --retry-all-errors "https://github.com/${REPO}/archive/refs/tags/${TAG}.tar.gz" -o "$TMP_SRC/src.tar.gz"
   tar -xzf "$TMP_SRC/src.tar.gz" -C "$TMP_SRC"
   SRC_START="$(find "$TMP_SRC" -maxdepth 2 -name start.py -print -quit || true)"
   if [ -n "$SRC_START" ]; then
@@ -74,7 +74,7 @@ PYTHON="$(find_python || true)"
 if [ -z "$PYTHON" ]; then
   say "未找到 Python 3.10+，下载并安装官方 Python 3.11.9（接下来需要输入一次管理员密码）"
   PKG="/tmp/fiw2-python-3.11.9.pkg"
-  curl -fL --retry 3 "https://www.python.org/ftp/python/3.11.9/python-3.11.9-macos11.pkg" -o "$PKG"
+  curl --http1.1 -fL --retry 5 --retry-all-errors "https://www.python.org/ftp/python/3.11.9/python-3.11.9-macos11.pkg" -o "$PKG"
   if [ -n "${FIW2_SUDO_PASSWORD:-}" ]; then
     printf '%s\n' "$FIW2_SUDO_PASSWORD" | sudo -S /usr/sbin/installer -pkg "$PKG" -target /
   else
