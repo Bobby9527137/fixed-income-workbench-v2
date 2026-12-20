@@ -355,23 +355,21 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 if tool_id in ("bidbook", "quoteline"):
                     try:
                         from .native import ocr as ocr_engine
-                        info = ocr_engine.resolve()
-                        payload["ocr"] = {"available": bool(info.get("available")), "error": info.get("error", "")}
+                        payload["ocr"] = ocr_engine.status()
                     except Exception as exc:  # noqa: BLE001
-                        payload["ocr"] = {"available": False, "error": str(exc)}
+                        payload["ocr"] = {"available": False, "error": str(exc), "engines": [], "configured": "auto"}
                 self._json(200, payload)
                 return
             if path == "/api/update/status":
                 self._json(200, ctx.update_summary())
                 return
             if path == "/api/settings":
-                ocr_info: dict[str, Any] = {"available": False, "error": ""}
+                ocr_info: dict[str, Any] = {"available": False, "error": "", "engines": [], "configured": "auto"}
                 try:
                     from .native import ocr as ocr_engine
-                    info = ocr_engine.resolve()
-                    ocr_info = {"available": bool(info.get("available")), "error": info.get("error", "")}
+                    ocr_info = ocr_engine.status()
                 except Exception as exc:  # noqa: BLE001
-                    ocr_info = {"available": False, "error": str(exc)}
+                    ocr_info = {"available": False, "error": str(exc), "engines": [], "configured": "auto"}
                 self._json(200, {
                     "settings": ctx.settings(),
                     "update": ctx.update_summary(),
@@ -496,8 +494,22 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     except (TypeError, ValueError) as exc:
                         raise ValueError("checkIntervalMinutes 必须是整数") from exc
                     clean["checkIntervalMinutes"] = max(5, min(24 * 60, minutes))
-                settings = _config.save_settings({"update": clean}, ctx.config)
-                self._json(200, {"ok": True, "settings": settings, "update": ctx.update_summary()})
+                save_patch: dict[str, Any] = {"update": clean}
+                ocr_patch = body.get("ocr")
+                if isinstance(ocr_patch, dict) and "engine" in ocr_patch:
+                    engine = str(ocr_patch.get("engine") or "").strip().lower()
+                    if engine not in ("auto", "vision", "rapidocr"):
+                        raise ValueError("ocr.engine 必须是 auto / vision / rapidocr")
+                    save_patch["ocr"] = {"engine": engine}
+                settings = _config.save_settings(save_patch, ctx.config)
+                ocr_resp: dict[str, Any] = {}
+                try:
+                    from .native import ocr as ocr_engine
+                    ocr_engine.reset_cache()
+                    ocr_resp = ocr_engine.status()
+                except Exception as exc:  # noqa: BLE001
+                    ocr_resp = {"available": False, "error": str(exc), "engines": [], "configured": "auto"}
+                self._json(200, {"ok": True, "settings": settings, "update": ctx.update_summary(), "ocr": ocr_resp})
                 return
             if path == "/api/shutdown":
                 self._json(200, {"ok": True})

@@ -2,7 +2,9 @@
 
 Protocol: read one JSON object from stdin, print one JSON object to stdout.
 Request: {"image_base64": "...", "ops": {"crop_top_ratio": 0.0, "invert": false, "autocontrast": false, "scale": 1.0}, "grid": true}
-Response: {"ok": true, "engine": "rapidocr", "width": W, "height": H, "boxes": [...], "grid": {...} | null, "engineEngine": ...}
+         Optional "grid_only": true returns only the detected table grid (used by the Apple Vision engine
+         when the RapidOCR environment is also installed; no RapidOCR inference is run).
+Response: {"ok": true, "engine": "rapidocr", "width": W, "height": H, "boxes": [...], "grid": {...} | null}
           {"ok": false, "error": "..."}
 """
 
@@ -174,6 +176,16 @@ def main() -> int:
         if scale != 1.0 and scale > 0:
             img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.LANCZOS)
         arr = np.array(img)
+        if payload.get("grid_only"):
+            out_grid = None
+            if payload.get("grid"):
+                try:
+                    out_grid = _detect_grid(arr, np, cv2)
+                except Exception as exc:  # noqa: BLE001 - grid is optional
+                    print(json.dumps({"ok": True, "grid": None, "grid_error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=False))
+                    return 0
+            print(json.dumps({"ok": True, "grid": out_grid}, ensure_ascii=False))
+            return 0
         bgr = arr[:, :, ::-1].copy()
         engine = _get_engine()
         result = engine(bgr)

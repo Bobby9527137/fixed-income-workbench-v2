@@ -87,7 +87,7 @@ bash scripts/make_local_mac_app.sh \
 
 ## 当前采用方案（按实际体验选定）
 
-**正式采用 AppleScript 启动器 `固收工作台.app`**：零编译依赖、构建最省事、双击即用；配合 v0.4.1 一键安装器（`scripts/install_macos.sh`）可一次完成 Python 检查/安装、工作台部署、应用生成、LaunchAgent 登录自启与打开页面，详见 [INSTALL_MACOS.md](INSTALL_MACOS.md)。
+**正式采用 AppleScript 启动器 `固收工作台.app`**：零编译依赖、构建最省事、双击即用；配合 v0.5.0 一键安装器（`scripts/install_macos.sh`）可一次完成 Python 检查/安装、工作台部署、应用生成、LaunchAgent 登录自启与打开页面，详见 [INSTALL_MACOS.md](INSTALL_MACOS.md)。
 
 - Swift 原生窗口与 pywebview 外壳保留在仓库中作为技术备选（分别适合想要独立无地址栏窗口、或想复用 Python 桌面壳时使用）。
 - Safari 添加到程序坞仍是零构建的补充选择。

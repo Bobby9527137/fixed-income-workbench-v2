@@ -19,7 +19,7 @@ PORT="8790"
 WORKDIR="$(cd "$(dirname "$0")/.." && pwd)"
 ICON_PNG=""
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.4.1)"
+VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.5.0)"
 
 while [ $# -gt 0 ]; do
   case "$1" in

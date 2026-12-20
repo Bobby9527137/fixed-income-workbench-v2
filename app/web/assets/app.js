@@ -719,7 +719,12 @@
     }
     const upd = sd.settings?.update || {};
     const u = S.state?.update || {};
-    const ocr = sd.native?.ocr || { available: false, error: '' };
+    const ocr = sd.native?.ocr || { available: false, error: '', engines: [], configured: 'auto', options: [] };
+    const ocrEngines = Array.isArray(ocr.engines) ? ocr.engines : [];
+    const ocrOpts = (Array.isArray(ocr.options) && ocr.options.length) ? ocr.options : [{ value: 'auto', label: '自动' }];
+    const ocrOptions = ocrOpts.map((o) => `<option value="${esc(o.value)}" ${String(o.value) === String(ocr.configured || 'auto') ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+    const ocrLabel = (id) => ({ vision: 'Apple Vision（macOS 自带）', rapidocr: 'RapidOCR（开源 PP-OCR）' }[id] || id || '未就绪');
+    const ocrStatusText = ocr.available ? `当前使用：${ocrLabel(ocr.engine)}` : (ocr.error || '未就绪');
     const themeBtn = (val, label) => `<button class="chip ${S.theme === val ? 'active' : ''}" data-action="set-theme" data-theme-val="${val}">${esc(label)}</button>`;
     const row = (name, desc, control) => `<div class="setting-row"><div class="setting-info"><div class="setting-name">${esc(name)}</div><div class="setting-desc">${esc(desc)}</div></div><div class="setting-control">${control}</div></div>`;
     const sw = (key, on) => `<button class="switch ${on ? 'on' : ''}" data-setting-toggle="${key}" role="switch" aria-checked="${on ? 'true' : 'false'}"></button>`;
@@ -748,11 +753,20 @@
             <div class="panel-title-row"><h3>本机运行</h3><span class="badge">原生工具 · 离线</span></div>
             <dl class="kv">
               <dt>原生工具</dt><dd>${esc(String(sd.native?.count ?? S.native.length))} 个 · 全部在本进程内计算，无需启动子服务</dd>
-              <dt>OCR 引擎</dt><dd>${ocr.available ? '<span style="color:var(--green)">RapidOCR 可用</span>（用于投标簿记 / 报价要素截图）' : `<span style="color:var(--orange)">未就绪</span>：截图识别需安装 OCR 依赖（<span class="mono">python scripts/setup_envs.py --env ocr</span>，或设置 <span class="mono">FIW2_OCR_PYTHON</span>）；文本方式不受影响`}</dd>
+              <dt>OCR 引擎</dt><dd>${ocr.available ? `<span style="color:var(--green)">${esc(ocrLabel(ocr.engine))} 可用</span>（可选；用于投标簿记 / 报价要素截图）` : '<span style="color:var(--orange)">未就绪</span>（可选；文本与表格方式照常可用）'}</dd>
               <dt>数据目录</dt><dd class="mono">${esc(sd.paths.home)}</dd>
               <dt>本地数据库</dt><dd class="mono">${esc(sd.paths.data)}${'\\'}workbench.db</dd>
               <dt>产物归档</dt><dd class="mono">${esc(sd.paths.home)}${'\\'}exports</dd>
             </dl>
+          </section>
+          <section class="panel panel-pad">
+            <div class="panel-title-row"><h3>OCR 截图识别</h3><span class="badge ${ocr.available ? 'accent' : ''}">可选 · 多引擎</span></div>
+            <p class="muted" style="font-size:12.5px;margin:2px 0 12px">用于投标簿记 / 报价要素的截图识别；可切换引擎，文本与表格方式不受影响。</p>
+            ${row('识别引擎', '自动：macOS 优先使用系统自带 Apple Vision（免安装）；其他平台或需要离线开源引擎时使用 RapidOCR（可选环境：python scripts/setup_envs.py --env ocr）。', `<select class="input" data-setting-ocr-engine>${ocrOptions}</select>`)}
+            <div class="setting-row">
+              <div class="setting-info"><div class="setting-name">当前状态</div><div class="setting-desc">${ocr.available ? `当前生效：${esc(ocrLabel(ocr.engine))}` : `<span style="color:var(--orange)">未就绪：${esc(ocr.error || '')}</span>`}<br/>${ocrEngines.map((e) => `${esc(e.name)}：${e.available ? '可用' : '不可用'}${e.error ? '（' + esc(e.error) + '）' : ''}`).join('<br/>')}</div></div>
+              <div class="setting-control"><span class="badge ${ocr.available ? 'accent' : ''}">${esc(ocrStatusText)}</span></div>
+            </div>
           </section>
           <section class="panel panel-pad">
             <div class="panel-title-row"><h3>关于</h3><span class="badge">v${esc(sd.version)}</span></div>
@@ -1149,6 +1163,7 @@
   async function onChange(e) {
     const t = e.target;
     if (t.dataset.settingNumber) { await saveSettingNumber(t.dataset.settingNumber, t.value); return; }
+    if (t.dataset.settingOcrEngine !== undefined) { await saveSettingOcrEngine(t.value); return; }
     if (S.page !== 'tool' && S.page !== 'scenarios') { if (t.id === 'inbox-kind') return; return; }
     const id = S.page === 'tool' ? S.toolId : (S.workflowId ? wfKey(S.workflowId) : '');
     if (!id) return;
@@ -1269,6 +1284,15 @@
       await api('/api/settings', { method: 'POST', body: { update: { [key]: Number(value) } } });
       S.settingsData = null; await ensureSettings(); await loadState();
       toast('设置已保存');
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  async function saveSettingOcrEngine(value) {
+    try {
+      await api('/api/settings', { method: 'POST', body: { ocr: { engine: value } } });
+      S.settingsData = null; S.ocr = {}; S.specs = {};
+      await ensureSettings(); await loadState();
+      if (S.page === 'settings') render();
+      toast('OCR 引擎设置已保存');
     } catch (e) { toast(e.message, 'error'); }
   }
 

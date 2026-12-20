@@ -677,12 +677,12 @@ def ocr_quote_fields(image_b64: str) -> tuple[dict[str, str], dict]:
 
     info = ocr_engine.resolve()
     if not info["available"]:
-        raise ToolError("OCR 引擎不可用：" + (info["error"] or "请安装 rapidocr-onnxruntime（scripts/setup_envs.py --env ocr）"))
+        raise ToolError("OCR 引擎不可用：" + (info["error"] or "请安装 OCR 依赖（scripts/setup_envs.py --env ocr）"))
     first = ocr_engine.run_image(image_b64, crop_top_ratio=0.32, grid=False)
     width, height = float(first.get("width") or 0), float(first.get("height") or 0)
     boxes = first.get("boxes") or []
     fields = extract_quote_fields(boxes, width, height)
-    engine = first.get("engine") or "rapidocr"
+    engine = ocr_engine.engine_label(first.get("engine") or "rapidocr")
     key_fields = ("code", "name", "term", "coupon", "cbt", "rating_main")
     if any(not fields.get(k) for k in key_fields):
         try:
@@ -722,7 +722,7 @@ SPEC = {
     "notes": [
         "固定格式：[剩余期限] [债券代码] [债券简称] [公募/私募] --/[OFR价格]* --/[带量]w [主体评级]/[债项评级] 昨日中债 [中债估值] 票面 [票面利率] [带量]w",
         "缺字段以 -- 占位并给出提示；交易行代码/简称与截图不一致时以交易行为准并提醒。",
-        "截图识别需要本机 OCR 环境（RapidOCR）；没有 OCR 时仅用交易行文本也可生成。",
+        "截图识别需要可用的 OCR 引擎：macOS 自带 Apple Vision（免安装，设置中可选）或开源 RapidOCR（可选环境 python scripts/setup_envs.py --env ocr）；没有 OCR 时仅用交易行文本也可生成。",
     ],
 }
 

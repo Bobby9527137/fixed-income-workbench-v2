@@ -22,7 +22,7 @@
 - **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
 - **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
 - **自动更新**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → 下次启动原子应用（备份 + 回滚）。
-- **可选 OCR**：投标簿记 / 报价要素的截图识别使用仓库自带的 OCR 桥，引擎为 **RapidOCR 1.4.4（ONNX Runtime + OpenCV + Pillow）** 并内置表格重建（不是 Apple Vision/Tesseract）；OCR 环境可选安装，未安装时文本/表格路径照常可用。v0.4.0 已在 macOS Sonoma + Python 3.11.9 上验证 `ocr_helper.py --check` 返回 `{"ok": true, "engine": "rapidocr"}`。
+- **可选 OCR（多引擎可切换）**：投标簿记 / 报价要素的截图识别支持 **Apple Vision（macOS 系统自带，免安装，默认优先）** 与 **RapidOCR（开源 Apache-2.0 · PaddleOCR PP-OCR 模型 ONNX 版，可选环境 `python scripts/setup_envs.py --env ocr`）**；自动模式在 macOS 优先 Vision、其他平台用 RapidOCR，也可在「设置 → OCR 截图识别」或 `FIW2_OCR_ENGINE` 环境变量手动选择。无可用 OCR 时文本/表格路径照常工作。详见 [docs/OCR.md](docs/OCR.md)。
 
 > 旧工具仓库（`../境内债制表工具`、`../bidbook_tool` 等）保持原样、仅作参考；V2 运行不再需要它们。旧版 `tools.json` + `app/manager.py` 子服务能力仅作兼容保留，前台不再使用。
 
@@ -34,7 +34,7 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.4.1.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.4.1/scripts/install_macos.sh"'
+> bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.0.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.0/scripts/install_macos.sh"'
 > ```
 > 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
@@ -42,7 +42,7 @@
 
 1. 双击 `启动工作台.command`（首次可能被 Gatekeeper 拦截：右键 → 打开 → 再点「打开」）。
 2. 浏览器打开 `http://127.0.0.1:8790/`。
-3. 可选：安装 OCR 环境（用于截图识别）：
+3. OCR 截图识别（可选）：macOS 自带 **Apple Vision** 引擎免安装即用（自动默认）；如需开源 **RapidOCR** 引擎（离线/跨平台，可在「设置 → OCR 截图识别」切换）再执行：
    ```bash
    python3 scripts/setup_envs.py --env ocr    # 建议 Python 3.11 / 3.12
    ```
@@ -124,7 +124,7 @@ fixed-income-workbench-v2/
 │   ├── workflows/           # ★ 决策工作流引擎（bond_decision / quote_settlement / portfolio_review）
 │   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 121 条 unittest（test_workbench + test_native + test_providers + test_workflows）
+├── tests/                   # 131 条 unittest（test_workbench + test_native + test_providers + test_workflows）
 ├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
 └── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV / WORKFLOWS
@@ -149,7 +149,7 @@ fixed-income-workbench-v2/
 | GET | `/api/scenarios`, `/api/providers`, `/api/files/recent` | 旧版演练 / 数据源（含可调用动作清单）/ 最近产物 |
 | POST | `/api/providers/query` | 只读数据源查询：`{provider, action, params}`（需本机凭据/SDK） |
 | GET/POST/DELETE | `/api/inbox` | 本地收件箱 |
-| GET/POST | `/api/settings` | 更新设置与运行信息（含 OCR 状态） |
+| GET/POST | `/api/settings` | 更新设置、OCR 引擎选择（`{ocr:{engine}}`，auto/vision/rapidocr）与运行信息 |
 | POST | `/api/update/check` | 检查更新（启动/页面访问/手动触发） |
 | GET/POST | `/api/state` 等旧 `/api/tools/*` | 兼容保留的旧子服务管理接口 |
 
@@ -170,11 +170,11 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 121 条：服务/更新/原生工具/数据源适配器/决策工作流
+python -m unittest discover -s tests -v       # 131 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.4.1.zip + SHA256SUMS.txt
-gh release create v0.4.1 dist/fiw2-v0.4.1.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.4.1" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.5.0.zip + SHA256SUMS.txt
+gh release create v0.5.0 dist/fiw2-v0.5.0.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.0" --notes-file CHANGELOG.md
 ```
 
 ## 文档
@@ -186,6 +186,7 @@ gh release create v0.4.1 dist/fiw2-v0.4.1.zip dist/SHA256SUMS.txt dist/install-m
 - [docs/ENV.md](docs/ENV.md) — 环境与离线部署（OCR 可选环境）
 - [docs/WORKFLOWS.md](docs/WORKFLOWS.md) — 固收交易流程调研、可自动化环节、决策工作流设计与 API
 - [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md) — macOS 一键安装教程（AppleScript 本地应用、更新、卸载、排错）
+- [docs/OCR.md](docs/OCR.md) — OCR 引擎说明（Apple Vision / RapidOCR）、切换方式与验证
 - [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md) — macOS 本地应用外壳方案对比（Swift / pywebview / AppleScript / Safari Web App）
 
 ## 许可

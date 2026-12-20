@@ -121,7 +121,7 @@ curl -s -X POST http://127.0.0.1:8790/api/workflows/bond_decision/run \
 
 ## 5. OCR 引擎说明与环境
 
-工作台原生 OCR 桥（`app/native/ocr.py` + `ocr_helper.py`）使用的不是 Apple Vision，也不是 Tesseract，而是 **RapidOCR 1.4.4（onnxruntime 1.17.3 + OpenCV + Pillow + numpy）**，并另做表格框线重建。依赖固定于 `requirements/ocr.txt`，安装在 `~/.fiw2/runtime/envs/ocr`（可用 `FIW2_OCR_PYTHON` 覆盖）。在 macOS Sonoma + Python 3.11.9 上用离线 wheelhouse 安装后，`ocr_helper.py --check` 返回 `{"ok": true, "engine": "rapidocr"}`。投标簿记与报价要素的截图识别即可使用。
+自 v0.5.0 起支持两个可选 OCR 引擎：**Apple Vision（macOS 系统自带，免安装，默认自动优先）** 与 **RapidOCR（开源 Apache-2.0 · PaddleOCR PP-OCR 模型 ONNX 版）**。可在工作台「设置 → OCR 截图识别」切换，或设置环境变量 `FIW2_OCR_ENGINE=auto|vision|rapidocr`。Apple Vision 通过系统 `osascript`/JXA 调用，不依赖 Python 第三方包；RapidOCR 依赖固定于 `requirements/ocr.txt`，安装在 `~/.fiw2/runtime/envs/ocr`（可用 `FIW2_OCR_PYTHON` 覆盖）。两者均可做投标簿记/报价要素截图识别；表格重建在 Apple Vision 路径下会借用已安装的 RapidOCR 环境做 OpenCV 框线检测（未安装时按文字坐标聚类并提示核对）。详见 [OCR.md](OCR.md)。
 
 ## 6. 限制与合规提示
 

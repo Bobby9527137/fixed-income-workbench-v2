@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.0 (2026-12-20)
+
+**OCR 多引擎落实：Apple Vision 系统自带 + 开源 RapidOCR，可自动/手动选择、可选安装**：
+
+- **新增 Apple Vision 引擎（macOS 自带，免安装）**：`app/native/ocr_vision.js`（JXA + CoreImage + Vision），通过系统 `/usr/bin/osascript -l JavaScript` 调用 `VNRecognizeTextRequest`（accurate 模式、中英文识别），支持裁剪顶部、缩放、反色、自动对比度等预处理；无需 Python OCR 包、无需 Xcode/CLT、无需联网下载模型。
+- **保留并完善 RapidOCR 开源引擎**：RapidOCR（Apache-2.0，开源 PaddleOCR PP-OCR 模型的 ONNX Runtime 版）继续通过可选环境 `scripts/setup_envs.py --env ocr` 安装；`ocr_helper.py` 新增 `grid_only` 表格框线检测模式。
+- **引擎自动选择 + 手动可选**：默认 `auto`（macOS 优先 Apple Vision，不可用时回退 RapidOCR；其他平台使用 RapidOCR）；可在 **设置 → OCR 截图识别** 切换 `自动 / Apple Vision / RapidOCR`，或设置环境变量 `FIW2_OCR_ENGINE`（优先级最高）；设置持久化到 `~/.fiw2/settings.json` 的 `ocr.engine`。
+- **设置 API / UI 与结果可视化**：`GET /api/settings` 和工具规格的 `ocr` 字段返回 `configured / engine / engines[] / options[] / available / error`；`POST /api/settings` 支持 `{ocr:{engine}}` 校验并保存（auto/vision/rapidocr）；设置页新增 OCR 引擎下拉框、各引擎可用状态与安装提示；投标簿记/报价要素结果返回实际使用的引擎名称与 id。
+- **表格识别**：Apple Vision 路径下若检测到可选 RapidOCR 环境，会借用其 OpenCV 做表格框线检测（提高重建准确度）；未安装时按文字坐标聚类重建并提示核对，核心识别仍可用。
+- **OCR 全程可选**：没有可用 OCR 引擎时，13 个原生工具、决策工作流及文本/表格路径照常工作；截图识别按钮报明确提示。
+- 新增 `tests/test_ocr_engines.py`（10 条：注册表/选择优先级/设置 API/校验/Vision 辅助脚本打包/无框线表格重建），全套 **131 条**单测通过。
+- 更新一键安装器（默认 tag `v0.5.0`）与安装教程；Sonoma 实测：`auto` 解析为 Apple Vision，合成表格识别 12 个文本框、表格 4×5 网格、重建 2 行且无警告；强制 RapidOCR 也重建 2 行；`--crop/invert/scale` 预处理路径验证通过。
+
 ## v0.4.1 (2026-12-19)
 
 **默认本地应用定为 AppleScript 启动器 + 一键安装器 + 安装教程**：

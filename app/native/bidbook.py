@@ -1001,11 +1001,12 @@ def ocr_table(images: list) -> dict:
 
     info = ocr_engine.resolve()
     if not info["available"]:
-        raise ToolError("OCR 引擎不可用：" + (info["error"] or "请安装 rapidocr-onnxruntime（scripts/setup_envs.py --env ocr），或直接手工填写下方表格"))
+        raise ToolError("OCR 引擎不可用：" + (info["error"] or "请安装 OCR 依赖（scripts/setup_envs.py --env ocr），或直接手工填写下方表格"))
 
     all_rows: list[dict] = []
     warnings: list[str] = []
-    engine_used = "RapidOCR"
+    engine_id = info.get("engine")
+    engine_used = ocr_engine.engine_label(engine_id)
     for idx, item in enumerate(images or [], start=1):
         name, data = decode_b64_file(item)
         import base64 as _b64
@@ -1014,7 +1015,8 @@ def ocr_table(images: list) -> dict:
         boxes = result.get("boxes") or []
         grid = result.get("grid")
         rows, ws = table_rows_from_ocr(boxes, grid, float(result.get("width") or 0), float(result.get("height") or 0))
-        engine_used = result.get("engine") or engine_used
+        engine_id = result.get("engine") or engine_id
+        engine_used = ocr_engine.engine_label(engine_id)
         for r in rows:
             r["index"] = len(all_rows) + 1
             all_rows.append(r)
@@ -1025,7 +1027,8 @@ def ocr_table(images: list) -> dict:
             warnings.append(prefix + "没有识别出数据行，可尝试更清晰的原图或在下方表格手工录入")
     if not all_rows and images:
         warnings.append("所有截图都没有提取出表格行（OCR 文本共 %d 段），可在下方表格手工录入或在文本区粘贴债券行" % 0)
-    return {"ok": True, "rows": all_rows, "warnings": warnings, "ocr": {"engine": engine_used, "images": len(images or [])}}
+    return {"ok": True, "rows": all_rows, "warnings": warnings,
+            "ocr": {"engine": engine_used, "engineId": engine_id, "images": len(images or [])}}
 
 
 # ---------------------------------------------------------------------------
@@ -1072,7 +1075,7 @@ SPEC = {
     "notes": [
         "一行一只、一个不少：没匹配到或没识别到的项写「待定」，绝不猜数；17:30/17:40/17:50 → 目前边际，18:00 → 最终边际。",
         "数值优先级：手工修改（表格内改）> 截图 > 边际数据文本；两者不一致时以截图为准并在提示中说明。",
-        "截图识别需要本机 OCR 环境（RapidOCR）；没有 OCR 时文本与表格路径照常可用。",
+        "截图识别需要可用的 OCR 引擎：macOS 自带 Apple Vision（免安装，设置中可选）或开源 RapidOCR（可选环境 python scripts/setup_envs.py --env ocr）；没有 OCR 时文本与表格路径照常可用。",
     ],
 }
 

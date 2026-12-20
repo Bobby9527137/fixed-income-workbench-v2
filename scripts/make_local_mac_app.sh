@@ -14,7 +14,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.4.1)"
+VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/../VERSION" 2>/dev/null || echo 0.5.0)"
 APP="${HOME}/Applications/固收工作台.app"
 PORT="8790"
 WORKDIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
