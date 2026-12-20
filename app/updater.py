@@ -26,6 +26,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -50,7 +51,7 @@ import os, sys, time, subprocess, signal
 def _log(msg):
     print("[%s] %s" % (time.strftime("%Y-%m-%dT%H:%M:%S"), msg), flush=True)
 mode = sys.argv[1]
-delay = max(0.0, float(os.environ.get("FIW2_RESTART_DELAY", "1.6")))
+delay = max(0.0, float(os.environ.get("FIW2_RESTART_DELAY", "0.8")))
 _log("helper start mode=%s delay=%.1fs" % (mode, delay))
 time.sleep(delay)
 if mode == "launchd":
@@ -236,7 +237,12 @@ def _select_asset(assets: list[dict[str, Any]], pattern: str) -> dict[str, Any] 
 
 
 def _resolve_expected_sha256(asset: dict[str, Any], assets: list[dict[str, Any]]) -> str | None:
-    """Prefer an explicit SHA256SUMS.txt / .sha256 asset; fall back to GitHub's asset digest."""
+    """Prefer GitHub's asset digest (saves one round-trip); fall back to SHA256SUMS.txt/.sha256."""
+    digest = str(asset.get("digest", "") or "").strip()
+    if digest.lower().startswith("sha256:"):
+        value = digest.split(":", 1)[1].strip().lower()
+        if re.fullmatch(r"[0-9a-f]{64}", value):
+            return value
     asset_name = str(asset.get("name", ""))
     for extra in assets:
         extra_name = str(extra.get("name", ""))
@@ -252,9 +258,6 @@ def _resolve_expected_sha256(asset: dict[str, Any], assets: list[dict[str, Any]]
             checks = _parse_checksums(text)
             if asset_name in checks:
                 return checks[asset_name]
-    digest = str(asset.get("digest", "") or "")
-    if digest.lower().startswith("sha256:"):
-        return digest.split(":", 1)[1].strip().lower()
     return None
 
 
@@ -357,8 +360,21 @@ def _safe_extract_zip(zip_path: Path, dest: Path) -> None:
         zf.extractall(dest_resolved)
 
 
+def _mirror_download_url(mirror: str, filename: str, version: str = "") -> str:
+    base = mirror.strip()
+    if not re.match(r"^https?://", base, re.I):
+        raise ValueError("更新镜像地址必须以 http:// 或 https:// 开头")
+    tokens = ("{asset}", "{name}", "{version}", "{tag}")
+    if any(tok in base for tok in tokens):
+        return (base.replace("{asset}", filename).replace("{name}", filename)
+                .replace("{version}", str(version)).replace("{tag}", "v" + str(version)))
+    if base.lower().endswith(".zip"):
+        return base
+    return base.rstrip("/") + "/" + urllib.parse.quote(filename)
+
+
 def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: str = "") -> dict[str, Any]:
-    """Download the release asset, verify it, unpack into updates/staged/<version>."""
+    """Download the release asset (mirror first if configured, then GitHub), verify it, unpack into updates/staged/<version>."""
     with _LOCK:
         paths.ensure_dirs()
         updates = paths.updates_dir()
@@ -369,29 +385,58 @@ def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: s
             _write_json(_pending_file(), {
                 "version": version, "asset": asset_name, "sha256": sha256, "stagedAt": _now(),
             })
-            return {"staged": True, "version": version}
+            return {"staged": True, "version": version, "source": "cache"}
 
         filename = Path(asset_name or "update.zip").name
         if not filename.lower().endswith(".zip"):
             filename = "update.zip"
         tmp_zip = download_dir / f"{version}-{filename}.part"
         final_zip = download_dir / f"{version}-{filename}"
-        url = asset_url
-        req = urllib.request.Request(url, headers=_headers())
-        total = 0
-        with urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT) as resp, tmp_zip.open("wb") as fh:
-            while True:
-                chunk = resp.read(64 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > _MAX_DOWNLOAD_BYTES:
-                    raise RuntimeError("更新包超过大小上限")
-                fh.write(chunk)
-        actual = _sha256_file(tmp_zip)
-        if sha256 and actual.lower() != sha256.lower():
-            tmp_zip.unlink(missing_ok=True)
-            raise RuntimeError(f"更新包 SHA-256 校验失败（期望 {sha256}，实际 {actual}）")
+        candidates: list[tuple[str, str]] = []
+        try:
+            mirror = str(_update_settings().get("mirror", "") or "").strip()
+        except Exception:  # noqa: BLE001
+            mirror = ""
+        if mirror:
+            try:
+                candidates.append(("mirror", _mirror_download_url(mirror, filename, version)))
+            except Exception as exc:  # noqa: BLE001
+                log_path = updates / "auto_restart.log"
+                try:
+                    with log_path.open("a", encoding="utf-8") as fh:
+                        fh.write(f"[{_now()}] mirror ignored: {exc}\n")
+                except Exception:  # noqa: BLE001
+                    pass
+        candidates.append(("github", asset_url))
+
+        last_exc: Exception | None = None
+        used_source = ""
+        actual = ""
+        for source, url in candidates:
+            try:
+                tmp_zip.unlink(missing_ok=True)
+                req = urllib.request.Request(url, headers=_headers())
+                total = 0
+                with urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT) as resp, tmp_zip.open("wb") as fh:
+                    while True:
+                        chunk = resp.read(64 * 1024)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > _MAX_DOWNLOAD_BYTES:
+                            raise RuntimeError("更新包超过大小上限")
+                        fh.write(chunk)
+                actual = _sha256_file(tmp_zip)
+                if sha256 and actual.lower() != sha256.lower():
+                    raise RuntimeError(f"更新包 SHA-256 校验失败（期望 {sha256}，实际 {actual}）")
+                used_source = source
+                break
+            except Exception as exc:  # noqa: BLE001
+                last_exc = exc
+                tmp_zip.unlink(missing_ok=True)
+                continue
+        if not used_source:
+            raise RuntimeError(f"更新包下载失败（镜像与 GitHub 均不可用/校验失败）: {last_exc}")
         os.replace(tmp_zip, final_zip)
 
         if staged_dir.exists():
@@ -418,13 +463,14 @@ def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: s
             raise RuntimeError(f"更新包版本不一致：标签 {version}，包内 {staged_version}")
 
         _write_json(_pending_file(), {
-            "version": version, "asset": asset_name, "sha256": actual, "stagedAt": _now(),
+            "version": version, "asset": asset_name, "sha256": actual, "source": used_source, "stagedAt": _now(),
         })
         state = _read_json(_state_file())
         state["staged"] = True
         state["stagedVersion"] = version
+        state["stagedSource"] = used_source
         _write_json(_state_file(), state)
-        return {"staged": True, "version": version, "sha256": actual}
+        return {"staged": True, "version": version, "sha256": actual, "source": used_source}
 
 
 # --------------------------------------------------------------------------
@@ -489,6 +535,24 @@ def apply_pending_update(root: Path | None = None) -> dict[str, Any] | None:
 # --------------------------------------------------------------------------
 # automatic apply + service restart (no computer reboot, no manual restart)
 # --------------------------------------------------------------------------
+def apply_staged_and_restart() -> dict[str, Any]:
+    """Manual 'apply now': schedule restart for an already staged update (even if autoApply is off)."""
+    state = get_state()
+    if not state.get("staged"):
+        return state
+    if state.get("restarting"):
+        return state
+    scheduled = _schedule_auto_restart()
+    raw = _read_json(_state_file())
+    raw["restarting"] = bool(scheduled)
+    raw["autoApply"] = True
+    raw["autoApplyAt"] = _now()
+    _write_json(_state_file(), raw)
+    out = get_state()
+    out["restarting"] = bool(scheduled)
+    return out
+
+
 def _launchd_service_loaded() -> bool:
     if sys.platform != "darwin":
         return False
@@ -527,7 +591,7 @@ def _schedule_auto_restart(port: int | None = None) -> bool:
             cmd.extend([str(paths.ROOT), str(os.getpid()), port_s])
         log_path.parent.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
-        env.setdefault("FIW2_RESTART_DELAY", "1.6")
+        env.setdefault("FIW2_RESTART_DELAY", "0.8")
         with log_path.open("a", encoding="utf-8") as fh:
             fh.write(f"[{_now()}] scheduling auto restart mode={mode} old_pid={os.getpid()} port={port_s}\n")
         with log_path.open("ab", buffering=0) as log:

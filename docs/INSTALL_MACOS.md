@@ -20,11 +20,12 @@
 打开 **终端**（访达 → 应用程序 → 实用工具 → 终端），粘贴下面命令并回车：
 
 ```bash
-bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.3.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.3/scripts/install_macos.sh"'
+bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.4.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.4/scripts/install_macos.sh"'
 ```
 
 > 这条命令直接从 GitHub 的 tag 源码包下载并运行安装脚本，不依赖 `raw.githubusercontent.com`；已加上 `--http1.1` 与自动重试，避免部分网络下 `curl` 的 HTTP/2 framing 错误。若仍失败，可重新执行，或使用下方 Release 的 `install-macos.command` 安装器。
 
+- 安装器会**完整覆盖旧版工作台程序目录**（无论之前安装的是哪个版本，不残留旧版 `app/`、脚本等文件）；用户数据、设置与导出产物在 `~/.fiw2` 中保留，不会被删除。
 - 如果系统已有 Python 3.10+：全程无需管理员密码，等待出现“安装完成”即可，应用会自动打开。
 - 如果系统没有 Python 3.10+：脚本会自动下载官方 `python-3.11.9-macos11.pkg`，终端会提示输入一次 Mac 登录密码（输入时屏幕不显示星号，属于正常现象），安装完 Python 后继续。
 - 首次打开可能看到“终端想要访问互联网/下载文件”等系统提示，选择允许即可。
@@ -35,7 +36,7 @@ bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors htt
 
 1. 双击 `install-macos.command`；若系统提示“无法打开，因为来自身份不明的开发者”，请 **右键 → 打开 → 打开**，或在终端执行：
    ```bash
-   curl --http1.1 -fsSL --retry 5 --retry-all-errors -o ~/Downloads/install-macos.command https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v0.5.3/install-macos.command
+   curl --http1.1 -fsSL --retry 5 --retry-all-errors -o ~/Downloads/install-macos.command https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v0.5.4/install-macos.command
    bash ~/Downloads/install-macos.command
    ```
 2. 等待“安装完成”，应用自动打开。

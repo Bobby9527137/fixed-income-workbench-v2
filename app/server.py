@@ -27,6 +27,7 @@ from . import envs, native, paths, storage, updater
 from .manager import ToolManager
 from .native import import_table as native_import
 from .providers import provider_summary
+from .remote_assist import RemoteAssistManager
 from .scenarios import load_scenarios
 
 MAX_BODY = 30_000_000
@@ -364,6 +365,11 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if path == "/api/update/status":
                 self._json(200, ctx.update_summary())
                 return
+            if path == "/api/remote/status":
+                manager = getattr(self.server, "remote", None)
+                status = manager.status() if manager is not None else {"master": False, "running": False, "error": "远程协助未初始化"}
+                self._json(200, {"ok": True, "remote": status})
+                return
             if path == "/api/settings":
                 ocr_info: dict[str, Any] = {"available": False, "error": "", "engines": [], "configured": "auto"}
                 try:
@@ -476,6 +482,27 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 state = updater.check_update(force=force, config=ctx.config)
                 self._json(200, {"ok": True, "update": state})
                 return
+            if path == "/api/update/apply":
+                state = updater.check_update(force=True, config=ctx.config, stage=True)
+                if state.get("staged") and not state.get("restarting"):
+                    state = updater.apply_staged_and_restart()
+                if not state.get("staged") and not state.get("restarting"):
+                    self._json(200, {"ok": False, "error": state.get("error") or "当前没有可应用的更新", "update": state})
+                    return
+                self._json(200, {"ok": True, "update": state})
+                return
+            if path in ("/api/remote/start", "/api/remote/stop", "/api/remote/heartbeat"):
+                manager = getattr(self.server, "remote", None)
+                if manager is None:
+                    raise RuntimeError("远程协助未初始化")
+                if path.endswith("/start"):
+                    status = manager.start()
+                elif path.endswith("/stop"):
+                    status = manager.stop()
+                else:
+                    status = manager.heartbeat()
+                self._json(200, {"ok": not bool(status.get("error")), "error": status.get("error") or None, "remote": status})
+                return
             if path == "/api/settings":
                 patch = body.get("update") if isinstance(body.get("update"), dict) else {}
                 clean: dict[str, Any] = {}
@@ -489,6 +516,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 for key in ("checkOnLaunch", "checkOnVisit", "autoStage", "autoApply"):
                     if key in patch:
                         clean[key] = bool(patch[key])
+                if "mirror" in patch:
+                    mirror = str(patch["mirror"] or "").strip()
+                    if mirror and not re.match(r"^https?://", mirror, re.I):
+                        raise ValueError("更新镜像地址必须以 http:// 或 https:// 开头")
+                    if len(mirror) > 500:
+                        raise ValueError("更新镜像地址过长")
+                    clean["mirror"] = mirror
                 if "checkIntervalMinutes" in patch:
                     try:
                         minutes = int(patch["checkIntervalMinutes"])
@@ -550,14 +584,32 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
 def create_server(host: str, port: int, config: dict[str, Any] | None = None) -> WorkbenchHTTPServer:
     ctx = AppContext(config)
     server = WorkbenchHTTPServer((host, port), ctx)
+    server.remote = RemoteAssistManager(server.server_address[1])  # type: ignore[attr-defined]
     return server
 
 
 def start_background_update_check(ctx: AppContext) -> None:
     if os.environ.get("FIW2_NO_UPDATE_CHECK", "").strip():
         return
-    if ctx.settings().get("update", {}).get("enabled", True) and ctx.settings().get("update", {}).get("checkOnLaunch", True):
+    upd = ctx.settings().get("update", {})
+    if upd.get("enabled", True) and upd.get("checkOnLaunch", True):
         updater.start_background_check()
+    if not upd.get("enabled", True):
+        return
+    interval = max(5, int(upd.get("checkIntervalMinutes", 30))) * 60
+
+    def _poll_loop() -> None:
+        # Prefetch updates while the workbench stays open, so a later click is instant.
+        while True:
+            time.sleep(interval)
+            try:
+                current = ctx.settings().get("update", {})
+                if current.get("enabled", True):
+                    updater.check_update(force=True, config=ctx.config)
+            except Exception:
+                pass
+
+    threading.Thread(target=_poll_loop, name="fiw2-update-poller", daemon=True).start()
 
 
 def run_server(
@@ -597,7 +649,12 @@ def run_server(
         pass
     finally:
         try:
-            server.ctx.manager.stop_all()  # type: ignore[attr-defined]
+            manager = getattr(server, "remote", None)
+            if manager is not None:
+                manager.stop()
         finally:
-            server.server_close()
+            try:
+                server.ctx.manager.stop_all()  # type: ignore[attr-defined]
+            finally:
+                server.server_close()
     return 0

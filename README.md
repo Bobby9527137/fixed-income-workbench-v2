@@ -21,7 +21,9 @@
 - **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、旧版引导式场景演练（5 个内置场景包 + 用户自定义场景；v0.4.0 起折叠在决策工作流页底部，自动用各工具内置示例填好并跑完每一步）。
 - **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
 - **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
-- **自动更新（全自动）**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → **默认自动应用并重启本地服务（macOS 通过 LaunchAgent `kickstart`，无需重启电脑/无需手动退出应用）**，页面自动刷新到新版本；也可在设置中关闭「自动应用并重启服务」改为下次启动生效；保留旧版备份与回滚。
+- **自动更新（全自动 + 预下载 + 镜像）**：启动、页面访问、后台定时检查（预下载）→ 下载 → 优先用 GitHub asset digest 做 SHA-256 校验（无 digest 时回退校验文件）→ 暂存 → **默认自动应用并重启本地服务（macOS 通过 LaunchAgent `kickstart`，无需重启电脑/无需手动退出应用）**，页面自动刷新；手动点击版本号/“检查更新”即使关闭自动应用也会立即应用（`POST /api/update/apply`）；设置支持更新镜像地址（目录/模板，失败自动回退 GitHub）；保留旧版备份与回滚。详见 [docs/UPDATE.md](docs/UPDATE.md)、[docs/MIRRORS.md](docs/MIRRORS.md)。
+- **内置教程中心（v0.5.4）**：右上角「教程」按钮，每次新版本更新后首次打开页面自动弹出按版本记录的教程；包含 13 个工具用法、3 个决策工作流、本地 API/数据源 API/凭据/端口、curl 示例、MCP 客户端配置、远程协助、更新与镜像说明（离线内置 `app/web/assets/guide.js`）。
+- **远程协助（v0.5.4）**：GitHub Release 默认是被协助端（客户端），侧栏「远程协助」生成一次性协助码 + 局域网/Tailscale 地址（默认 8792），客户端页面保持打开并心跳（45 秒无心跳失效）；主控端只在本机 `~/.fiw2/remote.json` 写入 `{"master": true}` 后出现「发起协助」面板，输入地址+协助码打开被协助端工作台；主控端不监听远程控制入口，客户端无法反向控制主控端。详见 [docs/REMOTE.md](docs/REMOTE.md)。
 - **可选 OCR（多引擎可切换）**：投标簿记 / 报价要素的截图识别支持 **Apple Vision（macOS 系统自带，免安装，默认优先）** 与 **RapidOCR（开源 Apache-2.0 · PaddleOCR PP-OCR 模型 ONNX 版，可选环境 `python scripts/setup_envs.py --env ocr`）**；自动模式在 macOS 优先 Vision、其他平台用 RapidOCR，也可在「设置 → OCR 截图识别」或 `FIW2_OCR_ENGINE` 环境变量手动选择。无可用 OCR 时文本/表格路径照常工作。详见 [docs/OCR.md](docs/OCR.md)。
 
 > 旧工具仓库（`../境内债制表工具`、`../bidbook_tool` 等）保持原样、仅作参考；V2 运行不再需要它们。旧版 `tools.json` + `app/manager.py` 子服务能力仅作兼容保留，前台不再使用。
@@ -34,9 +36,9 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.3.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.3/scripts/install_macos.sh"'
+> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.4.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.4/scripts/install_macos.sh"'
 > ```
-> 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
+> 自动检查/安装 Python 3.10+、**完整覆盖安装**到 `~/fixed-income-workbench-v2`（无论之前是哪个版本，不残留旧版程序文件；`~/.fiw2` 用户数据、设置与导出产物保留）、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
 也可以手动启动：
 
@@ -122,9 +124,9 @@ fixed-income-workbench-v2/
 │   ├── providers/           # Provider 协议与数据源能力目录
 │   ├── scenarios/           # 旧版引导式演练场景 JSON
 │   ├── workflows/           # ★ 决策工作流引擎（bond_decision / quote_settlement / portfolio_review）
-│   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
+│   └── web/                 # 原生 SPA：index.html / assets/app.js + guide.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 136 条 unittest（test_workbench + test_native + test_providers + test_workflows）
+├── tests/                   # 143 条 unittest（test_workbench + test_native + test_providers + test_workflows）
 ├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
 └── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV / WORKFLOWS
@@ -150,7 +152,10 @@ fixed-income-workbench-v2/
 | POST | `/api/providers/query` | 只读数据源查询：`{provider, action, params}`（需本机凭据/SDK） |
 | GET/POST/DELETE | `/api/inbox` | 本地收件箱 |
 | GET/POST | `/api/settings` | 更新设置、OCR 引擎选择（`{ocr:{engine}}`，auto/vision/rapidocr）与运行信息 |
-| POST | `/api/update/check` | 检查更新（启动/页面访问/手动触发） |
+| POST | `/api/update/check` | 检查更新（启动/页面访问/后台定时/手动触发） |
+| POST | `/api/update/apply` | 手动检查并应用更新（即使关闭自动应用也会暂存并重启本地服务） |
+| GET | `/api/remote/status` | 远程协助状态（角色、会话、协助码、地址） |
+| POST | `/api/remote/start` / `/api/remote/stop` / `/api/remote/heartbeat` | 被协助端开启/结束会话、页面心跳 |
 | GET/POST | `/api/state` 等旧 `/api/tools/*` | 兼容保留的旧子服务管理接口 |
 
 Host/Origin 仅接受回环地址；无 CORS；MAX_BODY 30MB（上传 Excel/截图）。
@@ -170,17 +175,20 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 136 条：服务/更新/原生工具/数据源适配器/决策工作流
+python -m unittest discover -s tests -v       # 143 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.5.3.zip + SHA256SUMS.txt
-gh release create v0.5.3 dist/fiw2-v0.5.3.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.3" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.5.4.zip + SHA256SUMS.txt
+gh release create v0.5.4 dist/fiw2-v0.5.4.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.4" --notes-file CHANGELOG.md
 ```
 
 ## 文档
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 分层、原生工具层、API、安全模型
-- [docs/UPDATE.md](docs/UPDATE.md) — 自动更新设计
+- [docs/UPDATE.md](docs/UPDATE.md) — 自动更新设计（预下载、镜像、手动应用、日志）
+- [docs/MIRRORS.md](docs/MIRRORS.md) — 更新镜像候选调研与配置
+- [docs/REMOTE.md](docs/REMOTE.md) — 远程协助（客户端 / 主控端配对与安全）
+- [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md) — macOS 一键安装教程（覆盖安装、更新、卸载、排错）
 - [docs/TERMINAL_API_RESEARCH.md](docs/TERMINAL_API_RESEARCH.md) — 金融终端 API/MCP 调研
 - [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) — Windows 实测 + macOS 清单
 - [docs/ENV.md](docs/ENV.md) — 环境与离线部署（OCR 可选环境）

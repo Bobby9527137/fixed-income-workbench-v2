@@ -3,13 +3,13 @@
 #
 # 用法（任选其一）：
 #   1) 在仓库目录内：bash scripts/install_macos.sh
-#   2) 独立运行（自动从 GitHub 下载 v0.5.3 源码）：
-#        bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.3/scripts/install_macos.sh)"
-# 环境变量：FIW2_TAG（默认 v0.5.3）、FIW2_PORT（默认 8790）、FIW2_INSTALL_DIR、FIW2_APP_PATH、FIW2_PYTHON。
+#   2) 独立运行（自动从 GitHub 下载 v0.5.4 源码）：
+#        bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.4/scripts/install_macos.sh)"
+# 环境变量：FIW2_TAG（默认 v0.5.4）、FIW2_PORT（默认 8790）、FIW2_INSTALL_DIR、FIW2_APP_PATH、FIW2_PYTHON。
 set -euo pipefail
 
 REPO="Bobby9527137/fixed-income-workbench-v2"
-TAG="${FIW2_TAG:-v0.5.3}"
+TAG="${FIW2_TAG:-v0.5.4}"
 PORT="${FIW2_PORT:-8790}"
 INSTALL_DIR="${FIW2_INSTALL_DIR:-$HOME/fixed-income-workbench-v2}"
 APP="${FIW2_APP_PATH:-$HOME/Applications/固收工作台.app}"
@@ -45,7 +45,7 @@ else
   fi
 fi
 if [ ! -f "$SOURCE_DIR/start.py" ] || [ ! -f "$SOURCE_DIR/scripts/make_local_mac_app.sh" ]; then
-  echo "找不到工作台源码或 scripts/make_local_mac_app.sh。请确认使用的是 v0.5.3 及以上版本。" >&2
+  echo "找不到工作台源码或 scripts/make_local_mac_app.sh。请确认使用的是 v0.5.4 及以上版本。" >&2
   exit 1
 fi
 echo "源码: $SOURCE_DIR"
@@ -88,8 +88,11 @@ if [ -z "$PYTHON" ]; then
 fi
 echo "Python: $PYTHON ($("$PYTHON" --version 2>&1))"
 
-# 3) 停止旧服务并把源码安装到固定目录（用户数据 ~/.fiw2 保留）
-say "安装工作台到 $INSTALL_DIR"
+# 3) 停止旧服务并完整覆盖安装到固定目录（无论旧版本；用户数据 ~/.fiw2 与输出保留）
+say "安装工作台到 $INSTALL_DIR（完整覆盖旧版程序代码；保留 ~/.fiw2 数据与输出）"
+case "$INSTALL_DIR" in
+  ""|"/"|"$HOME") echo "拒绝使用不安全的安装目录：$INSTALL_DIR" >&2; exit 1 ;;
+esac
 UID_NUM="$(id -u)"
 launchctl bootout "gui/${UID_NUM}/${LABEL}" >/dev/null 2>&1 || true
 pkill -f "${INSTALL_DIR}/start.py" >/dev/null 2>&1 || true
@@ -97,16 +100,20 @@ sleep 0.5
 SRC_REAL="$(cd "$SOURCE_DIR" && pwd -P)"
 DST_REAL=""
 [ -d "$INSTALL_DIR" ] && DST_REAL="$(cd "$INSTALL_DIR" && pwd -P)"
-if [ "$SRC_REAL" != "$DST_REAL" ]; then
-  TMP_STAGE="${INSTALL_DIR}.installing.$$"
-  rm -rf "$TMP_STAGE"
-  mkdir -p "$TMP_STAGE"
+TMP_STAGE="${INSTALL_DIR}.installing.$$"
+rm -rf "$TMP_STAGE"
+mkdir -p "$TMP_STAGE"
+if [ "$SRC_REAL" = "$DST_REAL" ]; then
+  # 从已安装目录内直接重跑安装器时，也先从当前源码复制到临时目录再整体替换，保证不留旧版本残余文件。
+  tar -C "$SOURCE_DIR" --exclude='.git' --exclude='dist' --exclude='.github' --exclude='__pycache__' --exclude='*.pyc' -cf - . | tar -xf - -C "$TMP_STAGE"
+else
   cp -R "${SOURCE_DIR}/." "$TMP_STAGE/"
   rm -rf "$TMP_STAGE/.git" "$TMP_STAGE/dist" "$TMP_STAGE/.github" 2>/dev/null || true
-  rm -rf "$INSTALL_DIR"
-  mv "$TMP_STAGE" "$INSTALL_DIR"
-  TMP_STAGE=""
+  find "$TMP_STAGE" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
 fi
+rm -rf "$INSTALL_DIR"
+mv "$TMP_STAGE" "$INSTALL_DIR"
+TMP_STAGE=""
 chmod +x "$INSTALL_DIR/start.py" "$INSTALL_DIR/scripts/make_local_mac_app.sh" 2>/dev/null || true
 
 # 4) 生成 / 更新 AppleScript 本地应用（带回退启动与自定义图标）

@@ -85,6 +85,8 @@
     sparkles: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="m19 15 .9 2.6L22.5 19l-2.6.9L19 22.5l-.9-2.6L15.5 19l2.6-.9Z"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     rotate: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+    book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5Z"/><path d="M4 5.5v15A2.5 2.5 0 0 1 6.5 18H20"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.07 0l2-2A5 5 0 0 0 12 4l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.07 0l-2 2A5 5 0 0 0 12 20l1.1-1.1"/>',
   };
   function icon(name, size = 18, cls = '') {
     const body = ICONS[name] || ICONS.info;
@@ -139,6 +141,10 @@
     workflowId: null,
     workflowResults: {},
     workflowRunning: false,
+    guideOpen: false,
+    guideTab: 'update',
+    remote: null,
+    remoteHeartbeat: null,
   };
 
   function nativeById(id) { return S.native.find((t) => t.id === id) || null; }
@@ -255,6 +261,7 @@
     { id: 'scenarios', hash: '#/scenarios', label: '决策工作流', icon: 'layers', sub: '输入端口 → 预置指标 → 规则化复核' },
     { id: 'data', hash: '#/data', label: '数据与接口', icon: 'database', sub: '本地收件箱 · 数据源能力' },
     { id: 'settings', hash: '#/settings', label: '设置', icon: 'settings', sub: '更新 · 环境 · 关于' },
+    { id: 'remote', hash: '#/remote', label: '远程协助', icon: 'shield', sub: '被协助端 · 主控端 · 配对码' },
   ];
 
   function sidebarHtml() {
@@ -273,6 +280,7 @@
             ${p.id === 'tools' ? `<span class="nav-count" data-native-count>${S.native.length || 13}</span>` : ''}
           </button>`).join('')}
         <div class="nav-label">系统</div>
+        <button class="nav-item ${S.page === 'remote' ? 'active' : ''}" data-action="nav" data-hash="#/remote">${icon('shield', 18)}<span>远程协助</span></button>
         <button class="nav-item ${S.page === 'settings' ? 'active' : ''}" data-action="nav" data-hash="#/settings">${icon('settings', 18)}<span>设置</span></button>
       </nav>
       <div class="sidebar-foot">
@@ -290,6 +298,7 @@
       <div class="topbar-spacer"></div>
       <div class="topbar-actions">
         <button class="search-trigger" data-action="open-palette" title="搜索工具与页面">${icon('search', 15)}<span>搜索工具、页面…</span><span class="kbd">${modKey} K</span></button>
+        <button class="guide-trigger" data-action="open-guide" title="使用教程：每个工具怎么用、工作流、接口、MCP、远程协助">${icon('book', 15)}<span>教程</span></button>
         <button class="icon-btn outline" id="theme-btn" data-action="toggle-theme" title="切换外观">${icon(eff === 'dark' ? 'sun' : 'moon', 17)}</button>
         <button class="update-pill" id="top-update-pill" data-action="refresh-update"></button>
       </div>
@@ -335,6 +344,176 @@
     return '';
   }
   function pageBanner() { return pageBannerHtml(); }
+
+  // ---------------------------------------------------------------- built-in guide / remote assistance
+  function guideData() {
+    return window.FIW2_GUIDE || { tools: [], workflows: [], providers: [], tabs: [] };
+  }
+  function guideTabDefs() {
+    const g = guideData();
+    const tabs = g.tabs || [];
+    const ensure = (id, title) => { if (!tabs.some((t) => t.id === id)) tabs.unshift({ id, title, html: '' }); };
+    ensure('tools', '工具教程');
+    ensure('workflows', '工作流');
+    ensure('update', '本次更新');
+    return tabs;
+  }
+  function guideContentHtml(tabId) {
+    const g = guideData();
+    const tab = (g.tabs || []).find((t) => t.id === tabId) || (g.tabs || [])[0] || { id: 'update', title: '本次更新', html: '' };
+    if (tab.id === 'update' || tabId === 'update') {
+      const ver = S.state?.version || '';
+      const notes = S.state?.update?.notes || '';
+      const features = `
+        <h3>v${esc(ver)} 快速上手</h3>
+        <ol>
+          <li><b>13 个工具：</b>左侧「全部工具」按一级发行、二级交易、资金头寸、分析计算分组；每个工具都有「示例」按钮，先点示例运行再改成自己的数据。</li>
+          <li><b>3 个决策工作流：</b>左侧「决策工作流」把单券交易决策、报价结算、组合复核串成“输入 → 指标 → 规则结论”。</li>
+          <li><b>数据与接口：</b>查看数据源凭据状态和接入方法；“教程 → 接口与数据源”有接口/环境变量/MCP 说明。</li>
+          <li><b>远程协助：</b>侧栏「远程协助」；客户端生成一次性协助码，主控端（仅你的电脑本地启用）输入地址和协助码即可协助。</li>
+          <li><b>自动更新：</b>右上角版本号/设置 → 检查更新；默认自动应用并重启本地服务，无需重启电脑。详情看“更新与镜像”。</li>
+        </ol>`;
+      const releaseBlock = notes
+        ? `<h3>本次更新说明</h3><pre class="guide-notes">${esc(notes)}</pre>`
+        : `<p class="muted">当前已是最新版本。每次新版本更新后，这里会自动显示更新教程；右上角「教程」可随时打开完整手册。</p>`;
+      return features + releaseBlock;
+    }
+    if (tab.id === 'tools') {
+      const cards = (g.tools || []).map((t) => `
+        <div class="guide-card">
+          <div class="guide-card-head"><strong>${esc(t.name)}</strong><span class="badge">${esc(t.group || '')}</span></div>
+          <p>${esc(t.what || '')}</p>
+          <p class="muted"><b>怎么用：</b>${esc(t.how || '')}</p>
+          <button class="link-btn" data-action="guide-open-tool" data-tool="${esc(t.id)}">打开这个工具 →</button>
+        </div>`).join('');
+      return `<h2>13 个原生工具怎么用</h2><p class="muted">核心工具只依赖 Python 标准库；不安装 OCR/数据源也能用文本、表格方式。每个工具都支持载入示例、复制结果和下载产物。</p><div class="guide-cards">${cards}</div>`;
+    }
+    if (tab.id === 'workflows') {
+      const cards = (g.workflows || []).map((w) => `
+        <div class="guide-card">
+          <div class="guide-card-head"><strong>${esc(w.name)}</strong><span class="badge accent">决策工作流</span></div>
+          <p><b>有什么用：</b>${esc(w.purpose || '')}</p>
+          <p class="muted"><b>怎么用：</b>${esc(w.how || '')}</p>
+          <button class="link-btn" data-action="guide-open-wf" data-workflow="${esc(w.id)}">打开这个工作流 →</button>
+        </div>`).join('');
+      return `<h2>决策工作流</h2><p class="muted">工作流调用原生工具的计算结果，并给出规则化核对清单和结论；仅作交易前辅助，不代替信用研究与授权。</p><div class="guide-cards">${cards}</div>`;
+    }
+    let html = tab.html || '';
+    if (html.includes('data-guide-providers')) {
+      const prov = (g.providers || []).map((p) => `
+        <div class="guide-card">
+          <div class="guide-card-head"><strong>${esc(p.name)}</strong><code>${esc(p.env || '')}</code></div>
+          <p class="muted">${esc(p.how || '')}</p>
+        </div>`).join('');
+      html = html.replace(/<div data-guide-providers><\/div>/, `<div class="guide-cards">${prov}</div>`);
+    }
+    return html;
+  }
+  function renderGuide() {
+    let root = $('#guide-root');
+    if (!S.guideOpen) { if (root) root.remove(); return; }
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'guide-root';
+      root.className = 'guide-overlay';
+      document.body.appendChild(root);
+    }
+    const tabs = guideTabDefs();
+    const active = tabs.some((t) => t.id === S.guideTab) ? S.guideTab : (tabs[0] && tabs[0].id) || 'update';
+    S.guideTab = active;
+    root.innerHTML = `<div class="guide-dialog" role="dialog" aria-modal="true" aria-label="使用教程">
+      <div class="guide-head">
+        <div class="guide-title"><strong>使用教程</strong><span class="guide-version">v${esc(S.state?.version || '')}</span></div>
+        <button class="icon-btn" data-action="close-guide" title="关闭教程">${icon('x', 18)}</button>
+      </div>
+      <div class="guide-layout">
+        <nav class="guide-nav">${tabs.map((t) => `<button class="guide-tab ${t.id === active ? 'active' : ''}" data-action="guide-tab" data-tab="${esc(t.id)}">${esc(t.title)}</button>`).join('')}</nav>
+        <section class="guide-content">${guideContentHtml(active)}</section>
+      </div>
+    </div>`;
+  }
+  function openGuide(tab) {
+    S.guideOpen = true;
+    S.guideTab = tab || S.guideTab || 'update';
+    renderGuide();
+    if (S.state?.version) { try { localStorage.setItem('fiw2.guide.seenVersion', S.state.version); } catch (e) { /* ignore */ } }
+  }
+  function closeGuide() { S.guideOpen = false; renderGuide(); }
+
+  async function ensureRemote(force = false) {
+    if (S.remote && !force) return S.remote;
+    try {
+      const res = await api('/api/remote/status');
+      S.remote = res.remote || {};
+    } catch (e) {
+      S.remote = { master: false, running: false, error: e.message || '加载远程协助失败' };
+    }
+    return S.remote;
+  }
+  function ensureRemoteHeartbeat() {
+    if (S.remoteHeartbeat) return;
+    S.remoteHeartbeat = setInterval(async () => {
+      if (!S.remote || !S.remote.running) {
+        clearInterval(S.remoteHeartbeat); S.remoteHeartbeat = null; return;
+      }
+      try {
+        const res = await api('/api/remote/heartbeat', { method: 'POST', body: {} });
+        const r = res.remote || {};
+        if (!r.running) {
+          S.remote = r;
+          clearInterval(S.remoteHeartbeat); S.remoteHeartbeat = null;
+          if (S.page === 'remote') render();
+        }
+      } catch (e) { /* server restarting */ }
+    }, 10000);
+  }
+  function renderRemote() {
+    const r = S.remote;
+    if (!r) return `<div class="page"><div class="page-head"><div><h1>远程协助</h1><p>正在读取会话状态…</p></div></div></div>`;
+    const running = !!r.running;
+    const code = r.code || '';
+    const urls = Array.isArray(r.urls) ? r.urls : [];
+    const error = r.error ? `<div class="remote-error">${esc(r.error)}</div>` : '';
+    const expireText = running && r.expiresAt ? new Date(r.expiresAt * 1000).toLocaleTimeString() : '';
+    return `<div class="page">
+      <div class="page-head"><div><h1>远程协助</h1><p>两台电脑都运行工作台并打开页面；同一局域网或 Tailscale/VPN 私网，用一次性协助码连接。</p></div><span class="badge">${r.master ? '主控端 · 可发起协助' : '客户端 · 默认角色'}</span></div>
+      ${error}
+      <div class="remote-grid">
+        <section class="panel panel-pad">
+          <div class="panel-title-row"><h3>接受协助（本机被协助）</h3><span class="badge ${running ? 'accent' : ''}">${running ? '会话进行中' : '未开启'}</span></div>
+          <p class="muted">开启后仅在当前页面保持打开且持续心跳时有效；关闭页面约 45 秒后自动失效。不要把地址暴露到公网。</p>
+          ${running ? `
+            <div class="remote-code-box"><div class="remote-code-label">一次性协助码</div><div class="remote-code">${esc(code)}</div></div>
+            <div class="setting-name" style="margin-top:12px">发给协助者的地址</div>
+            <div class="remote-urls">${urls.length ? urls.map((u) => `<div class="mono remote-url">${esc(u)}</div>`).join('') : '<div class="muted">未检测到局域网地址，请让协助者使用本机 IP 或 Tailscale IP 加端口 ' + esc(String(r.port || 8792)) + '</div>'}</div>
+            ${expireText ? `<p class="muted">会话最晚到 ${esc(expireText)} 失效；每次重新开启会生成新协助码。</p>` : ''}
+            <div class="remote-actions"><button class="btn" data-action="remote-stop">${icon('x', 14)} 结束协助</button></div>
+          ` : `
+            <p class="muted">主控端只会在你输入地址和协助码后连接到本页面；客户端没有权限反向控制主控端。</p>
+            <div class="remote-actions"><button class="btn primary" data-action="remote-start">${icon('link', 14)} 开启接受协助</button></div>
+          `}
+        </section>
+        <section class="panel panel-pad">
+          <div class="panel-title-row"><h3>发起协助（主控端）</h3><span class="badge ${r.master ? 'accent' : ''}">${r.master ? '已在本机启用' : '客户端默认未启用'}</span></div>
+          ${r.master ? `
+            <p class="muted">输入被协助电脑显示的地址（如 <span class="mono">192.168.1.20:8792</span> 或 Tailscale IP）和协助码，在新窗口远程操作其工作台。</p>
+            <label class="field-label">对方地址</label>
+            <input class="input" id="remote-addr" placeholder="例如 100.64.0.12:8792" autocomplete="off" />
+            <label class="field-label" style="margin-top:10px">协助码</label>
+            <input class="input" id="remote-code" placeholder="例如 ABCD-EFGH" autocomplete="off" />
+            <div class="remote-actions"><button class="btn primary" data-action="remote-open">${icon('external', 14)} 打开协助窗口</button></div>
+            <p class="muted" style="margin-top:12px">主控端只发起连接，不监听远程控制入口；别人不能远程操作你的工作台。</p>
+          ` : `
+            <p class="muted">GitHub 发布的版本默认是客户端（被协助端）。主控端只在你的电脑本地启用：在 <span class="mono">~/.fiw2/remote.json</span> 写入 <span class="mono">{"master": true}</span>，重启工作台服务后出现此面板。</p>
+          `}
+        </section>
+      </div>
+      <section class="panel panel-pad" style="margin-top:16px">
+        <h3 style="margin:0 0 8px">原理与安全</h3>
+        <p class="muted" style="margin:0;line-height:1.75">被协助端在本机 <span class="mono">8792</span> 端口临时开启配对代理（监听局域网/Tailscale，非公网）；协助者用协助码登录后代理到被协助端工作台界面，所有写操作仍在被协助端本机执行。关闭“接受协助”或客户端页面失联后会话自动失效；建议只在可信网络临时使用。更完整的图文步骤见右上角「教程 → 远程协助」。</p>
+      </section>
+    </div>`;
+  }
 
   // ---------------------------------------------------------------- pages: home / tools / scenarios / data / settings
   function quickIds() { return ['bondtable', 'bidbook', 'quoteline', 'settlementtext'].filter((id) => nativeById(id)); }
@@ -751,10 +930,11 @@
             ${row('页面访问时检查', '每次打开/刷新页面时检查（服务端按间隔节流）。', sw('checkOnVisit', upd.checkOnVisit !== false))}
             ${row('自动下载并校验', '发现新版本后自动下载并校验 SHA-256。', sw('autoStage', upd.autoStage !== false))}
             ${row('自动应用并重启服务', '下载校验完成后自动替换本地代码并重启后台服务，无需重启电脑；页面会自动刷新。关闭后新版本只暂存，待下次启动生效。', sw('autoApply', upd.autoApply !== false))}
-            ${row('检查间隔（分钟）', '页面访问时的最小检查间隔。', `<input class="input num-input" type="number" min="5" max="1440" step="1" data-setting-number="checkIntervalMinutes" value="${Number(upd.checkIntervalMinutes ?? 30)}" />`)}
+            ${row('更新镜像地址（可选）', '直连 GitHub 慢时填写静态镜像目录（如 https://your-mirror.example/fiw2/）或模板（含 {asset}）；先试镜像，SHA-256 校验失败或不可用时自动回退 GitHub。', `<input class="input" type="text" data-setting-text="mirror" value="${esc(upd.mirror || '')}" placeholder="https://your-mirror.example/fiw2/" spellcheck="false" autocomplete="off" />`)}
+            ${row('检查间隔（分钟）', '页面访问和后台预下载的最小检查间隔（后台按此间隔检查并提前下载）。', `<input class="input num-input" type="number" min="5" max="1440" step="1" data-setting-number="checkIntervalMinutes" value="${Number(upd.checkIntervalMinutes ?? 30)}" />`)}
             <div class="setting-row">
               <div class="setting-info"><div class="setting-name">更新状态</div><div class="setting-desc">仓库 <span class="mono">${esc(upd.repo || '')}</span><br/>${u.checkedAt ? `上次检查：${fmtDateTime(u.checkedAt)}` : '尚未检查'}${u.error ? ` · <span style="color:var(--red)">${esc(u.error)}</span>` : ''}${u.staged ? (updateAutoApplying(u) ? ' · 新版本正在自动应用并重启本地服务…' : ' · 新版本已暂存，重启工作台或重新打开应用后生效') : ''}</div></div>
-              <div class="setting-control"><button class="btn" data-action="refresh-update">${icon('refresh', 14)} 检查更新</button>${u.htmlUrl ? `<a class="btn ghost" href="${esc(u.htmlUrl)}" target="_blank" rel="noreferrer">${icon('external', 14)} Releases</a>` : ''}</div>
+              <div class="setting-control"><button class="btn" data-action="refresh-update">${icon('refresh', 14)} 检查更新</button>${(u.hasUpdate || u.staged) ? `<button class="btn primary" data-action="apply-update">${icon('download', 14)} 立即更新</button>` : ''}${u.htmlUrl ? `<a class="btn ghost" href="${esc(u.htmlUrl)}" target="_blank" rel="noreferrer">${icon('external', 14)} Releases</a>` : ''}</div>
             </div>
           </section>
           <section class="panel panel-pad">
@@ -1107,6 +1287,23 @@
     'set-theme': (el) => setTheme(el.dataset.themeVal || 'system'),
     'open-palette': () => { S.paletteOpen = true; S.paletteQuery = ''; S.paletteSel = 0; renderPalette(); },
     'refresh-update': () => refreshUpdate(true),
+    'apply-update': () => applyUpdate(),
+    'open-guide': (el) => openGuide(el.dataset.tab || 'update'),
+    'close-guide': () => closeGuide(),
+    'guide-tab': (el) => { S.guideTab = el.dataset.tab || 'update'; renderGuide(); },
+    'guide-open-tool': (el) => { closeGuide(); openNativeTool(el.dataset.tool); },
+    'guide-open-wf': (el) => { closeGuide(); S.scenario = null; S.workflowId = el.dataset.workflow; if (location.hash !== '#/scenarios') location.hash = '#/scenarios'; else render(); },
+    'remote-start': async () => { try { const res = await api('/api/remote/start', { method: 'POST', body: {} }); S.remote = res.remote || {}; ensureRemoteHeartbeat(); if (S.page === 'remote') render(); toast(res.ok ? '已开启接受协助，请保持本页打开' : ('开启失败：' + (res.error || '未知错误')), res.ok ? '' : 'error'); } catch (e) { toast(e.message || '开启失败', 'error'); } },
+    'remote-stop': async () => { try { const res = await api('/api/remote/stop', { method: 'POST', body: {} }); S.remote = res.remote || {}; if (S.remoteHeartbeat) { clearInterval(S.remoteHeartbeat); S.remoteHeartbeat = null; } if (S.page === 'remote') render(); toast('已结束协助'); } catch (e) { toast(e.message || '结束失败', 'error'); } },
+    'remote-open': () => {
+      const addrEl = $('#remote-addr'); const codeEl = $('#remote-code');
+      let addr = (addrEl?.value || '').trim(); const code = (codeEl?.value || '').trim();
+      if (!addr || !code) { toast('请填写对方地址和协助码', 'error'); return; }
+      if (!/^https?:\/\//i.test(addr)) addr = 'http://' + addr;
+      if (!/^https?:\/\/[^/\s]+/i.test(addr)) { toast('对方地址格式不正确', 'error'); return; }
+      addr = addr.replace(/\/+$/, '');
+      window.open(addr + '/?code=' + encodeURIComponent(code), '_blank', 'noopener');
+    },
     'refresh-recent': () => refreshRecent(),
     'refresh-inbox': () => refreshInbox(),
     'restart-hint': () => toast('开启“自动应用并重启服务”后，工作台会自动替换代码并重启后台服务（无需重启电脑）；也可关闭应用后重新打开生效'),
@@ -1145,6 +1342,7 @@
     if (paletteItem) { paletteChoose(Number(paletteItem.dataset.paletteIndex)); return; }
     if (e.target.id === 'palette-root') { S.paletteOpen = false; renderPalette(); return; }
     if (e.target.id === 'modal-root') { S.modal = null; renderModal(); return; }
+    if (e.target.id === 'guide-root') { closeGuide(); return; }
     const sw = e.target.closest('[data-setting-toggle]');
     if (sw) { e.preventDefault(); await saveSettingToggle(sw.dataset.settingToggle); return; }
     const el = e.target.closest('[data-action]');
@@ -1171,6 +1369,7 @@
   async function onChange(e) {
     const t = e.target;
     if (t.dataset.settingNumber) { await saveSettingNumber(t.dataset.settingNumber, t.value); return; }
+    if (t.dataset.settingText) { await saveSettingText(t.dataset.settingText, t.value); return; }
     if (t.dataset.settingOcrEngine !== undefined) { await saveSettingOcrEngine(t.value); return; }
     if (S.page !== 'tool' && S.page !== 'scenarios') { if (t.id === 'inbox-kind') return; return; }
     const id = S.page === 'tool' ? S.toolId : (S.workflowId ? wfKey(S.workflowId) : '');
@@ -1235,7 +1434,7 @@
       if (S.paletteOpen) { S.paletteOpen = false; renderPalette(); } else { S.paletteOpen = true; S.paletteQuery = ''; S.paletteSel = 0; renderPalette(); }
       return;
     }
-    if (key === 'Escape') { if (S.modal) { S.modal = null; renderModal(); return; } if (S.paletteOpen) { S.paletteOpen = false; renderPalette(); return; } }
+    if (key === 'Escape') { if (S.guideOpen) { closeGuide(); return; } if (S.modal) { S.modal = null; renderModal(); return; } if (S.paletteOpen) { S.paletteOpen = false; renderPalette(); return; } }
     if (S.paletteOpen) {
       const items = paletteItems();
       if (key === 'ArrowDown') { e.preventDefault(); S.paletteSel = Math.min(items.length - 1, S.paletteSel + 1); updatePaletteSelection(); }
@@ -1260,29 +1459,61 @@
     const before = S.state?.version || '';
     const started = Date.now();
     toast(target ? `正在自动应用 v${target} 并重启本地服务（无需重启电脑）…` : '正在自动应用更新并重启本地服务…');
-    while (Date.now() - started < 45000) {
-      await new Promise((resolve) => setTimeout(resolve, 900));
+    while (Date.now() - started < 30000) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
       try {
         const h = await api('/api/health');
         if (h && h.ok && h.version && (target ? h.version === target : h.version !== before)) {
           toast(`已更新到 v${h.version}，页面即将刷新`);
-          setTimeout(() => location.reload(), 500);
+          setTimeout(() => location.reload(), 400);
           return;
         }
       } catch (e) { /* local service is restarting */ }
     }
     toast('自动更新等待超时，请刷新页面或查看日志 ~/Library/Logs/fixed-income-workbench.err.log', 'error');
   }
+  async function applyUpdate() {
+    if (S.updateBusy) return;
+    S.updateBusy = true; renderUpdatePills();
+    let autoWait = null;
+    try {
+      toast('正在应用更新并重启本地服务…');
+      const res = await api('/api/update/apply', { method: 'POST', body: {} });
+      const u = res.update || {};
+      if (S.state) S.state.update = u;
+      if (updateAutoApplying(u)) autoWait = u;
+      else if (res.error || u.error) toast('更新失败：' + (res.error || u.error), 'error');
+      else if (u.staged) toast('更新包已暂存，等待下一次启动生效');
+      else toast('当前没有可应用的更新');
+    } catch (e) { toast('更新失败：' + e.message, 'error'); }
+    finally {
+      S.updateBusy = false; renderUpdatePills(); renderPageBanner();
+      if (S.page === 'settings') { S.settingsData = null; try { await ensureSettings(); } catch (e) { /* ignore */ } render(); }
+      else if (S.page !== 'tool') render();
+    }
+    if (autoWait) await waitForAutoUpdate(autoWait);
+  }
   async function refreshUpdate(force = true) {
     if (S.updateBusy) return;
     S.updateBusy = true; renderUpdatePills();
+    toast('正在检查更新…');
     let autoWait = null;
     try {
       const res = await api('/api/update/check', { method: 'POST', body: { force } });
       if (res.update && S.state) S.state.update = res.update;
       const u = res.update || {};
       if (updateAutoApplying(u)) autoWait = u;
-      else if (u.staged) toast(`新版本 v${u.stagedVersion || u.latest} 已下载并校验完成，重启后生效`);
+      else if (u.staged || (u.hasUpdate && force)) {
+        // Manual click/check applies even when background autoApply is disabled.
+        const res2 = await api('/api/update/apply', { method: 'POST', body: {} });
+        const u2 = res2.update || {};
+        if (S.state) S.state.update = u2;
+        if (updateAutoApplying(u2)) autoWait = u2;
+        else if (res2.error || u2.error) toast('更新失败：' + (res2.error || u2.error), 'error');
+        else if (u2.staged) toast(`新版本 v${u2.stagedVersion || u2.latest} 已下载，等待下一次启动生效`);
+        else if (u2.hasUpdate) toast(`发现新版本 v${u2.latest}`);
+        else toast('已是最新版本');
+      }
       else if (u.hasUpdate) toast(`发现新版本 v${u.latest}`);
       else if (u.error) toast('检查更新失败：' + u.error, 'error');
       else toast('已是最新版本');
@@ -1290,7 +1521,7 @@
     finally {
       S.updateBusy = false; renderUpdatePills(); renderPageBanner();
       if (S.page === 'settings') { S.settingsData = null; try { await ensureSettings(); } catch (e) { /* ignore */ } render(); }
-      else if (S.page !== 'tool') { render(); }
+      else if (S.page !== 'tool') render();
     }
     if (autoWait) await waitForAutoUpdate(autoWait);
   }
@@ -1315,6 +1546,14 @@
       toast('设置已保存');
     } catch (e) { toast(e.message, 'error'); }
   }
+  async function saveSettingText(key, value) {
+    try {
+      await api('/api/settings', { method: 'POST', body: { update: { [key]: String(value ?? '') } } });
+      S.settingsData = null; await ensureSettings(); await loadState();
+      if (S.page === 'settings') render();
+      toast('设置已保存');
+    } catch (e) { toast(e.message, 'error'); }
+  }
   async function saveSettingOcrEngine(value) {
     try {
       await api('/api/settings', { method: 'POST', body: { ocr: { engine: value } } });
@@ -1331,7 +1570,7 @@
     const parts = raw.split('/').filter(Boolean);
     const page = parts[0] || 'home';
     if (page === 'tool' && parts[1]) return { page: 'tool', toolId: decodeURIComponent(parts[1]) };
-    if (['home', 'tools', 'scenarios', 'data', 'settings'].includes(page)) return { page, toolId: null };
+    if (['home', 'tools', 'scenarios', 'data', 'settings', 'remote'].includes(page)) return { page, toolId: null };
     return { page: 'home', toolId: null };
   }
 
@@ -1349,6 +1588,7 @@
       case 'scenarios': contentHtml = renderScenarios(); break;
       case 'data': contentHtml = renderData(); break;
       case 'settings': contentHtml = renderSettings(); break;
+      case 'remote': contentHtml = renderRemote(); break;
       case 'tool': contentHtml = renderNativeWorkspace(); break;
       default: contentHtml = renderHome();
     }
@@ -1378,6 +1618,14 @@
     S.page = r.page; S.toolId = r.toolId;
     if (S.page !== 'data') S.modal = null;
     render();
+    if (S.page === 'remote') {
+      ensureRemote(true).then(() => {
+        if (S.page === 'remote') {
+          render();
+          if (S.remote && S.remote.running) ensureRemoteHeartbeat();
+        }
+      });
+    }
   }
 
   async function poll() {
@@ -1410,6 +1658,10 @@
       else if (mq.addListener) mq.addListener(onSchemeChange);
     }
     onRouteChange();
+    try {
+      const seen = localStorage.getItem('fiw2.guide.seenVersion');
+      if (S.state?.version && seen !== S.state.version) setTimeout(() => { if (!S.guideOpen) openGuide('update'); }, 500);
+    } catch (e) { /* ignore */ }
     setInterval(poll, 60000);
     if (S.state?.updateConfig?.checkOnVisit !== false) {
       api('/api/update/check', { method: 'POST', body: { force: false } }).then((res) => {
@@ -1427,7 +1679,7 @@
         const h = await api('/api/health');
         if (h && h.ok && h.version && S.state?.version && h.version !== S.state.version) location.reload();
       } catch (e) { /* backend restarting; next tick will retry */ }
-    }, 20000);
+    }, 10000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrap);

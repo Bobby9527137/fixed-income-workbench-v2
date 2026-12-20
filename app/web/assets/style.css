@@ -711,3 +711,55 @@ textarea.input { resize: vertical; min-height: 96px; line-height: 1.6; }
 .wf-legacy summary:hover { color: var(--text-2); }
 .wf-legacy .scenario-grid { opacity: .92; }
 @media (max-width: 980px) { .wf-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Built-in guide / remote assistance (v0.5.4) ---------- */
+.guide-trigger {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--text-2); font-size: 12px; font-weight: 500;
+  transition: border-color .15s ease, background .15s ease;
+}
+.guide-trigger:hover { border-color: var(--line-strong); color: var(--text); }
+.guide-overlay {
+  position: fixed; inset: 0; z-index: 300; background: rgba(15, 23, 42, .45);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+.guide-dialog {
+  width: min(1080px, 96vw); height: min(780px, 90vh); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 28px 80px rgba(15, 23, 42, .32);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.guide-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.guide-title { display: flex; align-items: center; gap: 10px; }
+.guide-title strong { font-size: 15px; }
+.guide-version { font-size: 11.5px; color: var(--text-3); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
+.guide-layout { display: flex; min-height: 0; flex: 1; }
+.guide-nav { width: 170px; flex: 0 0 170px; border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; background: var(--surface-2); }
+.guide-tab { text-align: left; padding: 9px 10px; border-radius: 9px; border: 0; background: transparent; color: var(--text-2); font-size: 12.5px; cursor: pointer; }
+.guide-tab:hover { background: var(--surface-hover); color: var(--text); }
+.guide-tab.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.guide-content { flex: 1; overflow-y: auto; padding: 18px 22px 28px; font-size: 13px; line-height: 1.75; color: var(--text-2); }
+.guide-content h2 { margin: 0 0 8px; font-size: 18px; color: var(--text); }
+.guide-content h3 { margin: 18px 0 6px; font-size: 14px; color: var(--text); }
+.guide-content p { margin: 6px 0; }
+.guide-content ul, .guide-content ol { padding-left: 20px; margin: 6px 0; }
+.guide-content code, .guide-notes, .guide-content pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.guide-content code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: 11.5px; color: var(--text); }
+.guide-content pre, .guide-notes { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--text-2); }
+.guide-cards { display: grid; gap: 10px; margin-top: 10px; }
+.guide-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--surface); }
+.guide-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.guide-card p { margin: 4px 0; }
+.remote-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.remote-code-box { border: 1px dashed var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; }
+.remote-code-label { font-size: 11.5px; color: var(--text-3); }
+.remote-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 28px; font-weight: 700; letter-spacing: 3px; color: var(--accent); margin-top: 2px; }
+.remote-urls { margin-top: 6px; display: grid; gap: 4px; }
+.remote-url { font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; word-break: break-all; }
+.remote-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.remote-error { border: 1px solid var(--orange); color: var(--orange); background: var(--surface); border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 12.5px; }
+@media (max-width: 860px) {
+  .guide-trigger span { display: none; }
+  .remote-grid { grid-template-columns: 1fr; }
+  .guide-nav { width: 120px; flex-basis: 120px; }
+}
