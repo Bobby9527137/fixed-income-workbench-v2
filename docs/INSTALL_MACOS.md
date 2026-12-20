@@ -20,12 +20,12 @@
 打开 **终端**（访达 → 应用程序 → 实用工具 → 终端），粘贴下面命令并回车：
 
 ```bash
-bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.0.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.0/scripts/install_macos.sh"'
+bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.1.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.1/scripts/install_macos.sh"'
 ```
 
 > 这条命令直接从 GitHub 的 tag 源码包下载并运行安装脚本；已验证在部分会重置 `raw.githubusercontent.com` 的网络里仍可用。若你的网络访问 `raw.githubusercontent.com` 正常，也可以用较短写法：
 > ```bash
-> bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.0/scripts/install_macos.sh)"
+> bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bobby9527137/fixed-income-workbench-v2/v0.5.1/scripts/install_macos.sh)"
 > ```
 
 - 如果系统已有 Python 3.10+：全程无需管理员密码，等待出现“安装完成”即可，应用会自动打开。
@@ -38,7 +38,7 @@ bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/
 
 1. 双击 `install-macos.command`；若系统提示“无法打开，因为来自身份不明的开发者”，请 **右键 → 打开 → 打开**，或在终端执行：
    ```bash
-   curl -fsSL -o ~/Downloads/install-macos.command https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v0.5.0/install-macos.command
+   curl -fsSL -o ~/Downloads/install-macos.command https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v0.5.1/install-macos.command
    bash ~/Downloads/install-macos.command
    ```
 2. 等待“安装完成”，应用自动打开。
@@ -98,7 +98,7 @@ rm -rf ~/Applications/固收工作台.app ~/fixed-income-workbench-v2
   ```bash
   curl -s http://127.0.0.1:8790/api/health
   ```
-  正常应返回 `{"ok": true, "name": "固收工作台", "version": "0.5.0", ...}`。若没有，查看 `~/Library/Logs/fixed-income-workbench.err.log` 或手动执行：
+  正常应返回 `{"ok": true, "name": "固收工作台", "version": "0.5.1", ...}`。若没有，查看 `~/Library/Logs/fixed-income-workbench.err.log` 或手动执行：
   ```bash
   launchctl kickstart -k gui/$(id -u)/com.bobby.fixed-income-workbench
   ```

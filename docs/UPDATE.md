@@ -61,24 +61,33 @@ gh release create v0.1.0 dist/fiw2-v0.1.0.zip dist/SHA256SUMS.txt \
 3. 备份当前 `app/` 到 `updates/backups/app-<oldver>-<timestamp>/`（忽略 `__pycache__`）。
 4. 删除当前 `app/` → 复制暂存 `app/` → 原子写入新 `VERSION`（临时文件 + `os.replace`）。
 5. 任一步异常：用备份恢复 `app/`；重新抛出/记录，不阻断启动（`start.py` 捕获后继续用旧版本）。
-6. 成功：删除 pending；`state.json` 记录 `applied / appliedAt / current`。
+6. 成功：删除 pending；`state.json` 记录 `applied / appliedAt / current` 并清除 `restarting`。
 
 回滚：若新版本启动失败，可从 `updates/backups/` 手动恢复（文档化）；自动回滚覆盖应用阶段的失败，不覆盖“启动后运行期崩溃”（后续可加入启动健康看门狗：若首次启动失败自动回退并记录）。
 
-## 6. 触发点（“每次访问就能更新”）
+## 6. 触发点（“每次访问就能更新”）与自动应用
 
 | 时机 | 行为 |
 |---|---|
 | `start.py` 启动 | 应用暂存更新；`run_server` 启动后台线程 `updater.start_background_check()`（若 `checkOnLaunch`，`force=True`，自动暂存） |
-| 每次页面加载完成 | 前端调用 `POST /api/update/check {force:false}`；服务端按 `checkIntervalMinutes` 节流；若发现更新且可暂存则自动下载 |
-| 设置页「检查更新」/ 顶栏/侧栏更新胶囊 | `force:true` 立即检查；完成后刷新 UI 与 Banner |
+| 每次页面加载完成 | 前端调用 `POST /api/update/check {force:false}`；服务端按 `checkIntervalMinutes` 节流；若发现更新且可暂存则自动下载；若 `autoApply` 开启则自动应用并重启本地服务 |
+| 设置页「检查更新」/ 顶栏/侧栏更新胶囊 | `force:true` 立即检查；若已开启自动应用，页面会提示“自动应用中”，轮询 `/api/health` 直到新版本就绪后自动刷新页面 |
 | CLI | `python scripts/check_update.py [--json|--apply]` |
 
+### 自动应用 + 重启本地服务（v0.5.1 起，默认开启）
+
+- 设置项 `update.autoApply` 默认 `true`：下载并校验 SHA-256、写入 `pending.json` 后，`updater._schedule_auto_restart()` 会启动一个脱离服务进程组的后台小助手（延迟约 1.6 秒，先让 HTTP 响应返回）。
+- **macOS（LaunchAgent 已加载）**：助手执行 `launchctl kickstart -k gui/<uid>/com.bobby.fixed-income-workbench`；LaunchAgent 以 `start.py` 启动新进程，`start.py` 在导入 app 前调用 `apply_pending_update()` 替换 `app/` 与 `VERSION`（保留备份），服务恢复后即新版本。
+- **Windows/Linux/无 LaunchAgent**：助手先在子进程内调用 `apply_pending_update(root)`，再结束旧服务 PID，最后用同一 Python 启动 `start.py --port <port> --no-browser`（端口取 `FIW2_PORT`，默认 8790）。
+- 全程**不需要重启电脑**，也不需要手动退出 Python/App：旧服务被平滑替换，页面顶部/侧栏显示“正在自动更新…”，前端轮询 `/api/health` 检测到新版本后自动刷新；另有每 20 秒一次的前端健康版本监测，后台触发的更新完成后也会自动刷新。
+- 关闭 `autoApply`（设置 → 自动更新 → 自动应用并重启服务）时保留旧行为：只暂存，下次启动/重开生效。
+- 日志：`~/.fiw2/updates/auto_restart.log`；测试时可设 `FIW2_NO_AUTO_RESTART=1` 禁止自动重启。
+
 前端展示：
-- 顶栏胶囊：`已是最新 vX` / `发现 vX` / `更新 vX 待重启` / `检查异常`（点击触发检查）。
+- 顶栏胶囊：`已是最新 vX` / `发现 vX` / `更新 vX 自动应用中…`（未开启自动应用时显示 `更新 vX 待重启`）/ `检查异常`（点击触发检查）。
 - 侧栏底栏：同样状态，可点击。
-- 页面顶部 Banner：新版本已暂存提示（含“如何生效？”说明与发布说明链接）；发现新版本但未暂存时显示“正在后台准备”。
-- 设置页：完整开关（总开关/启动检查/页面访问检查/自动暂存/间隔分钟）、状态、检查按钮、Releases 链接。
+- 页面顶部 Banner：自动应用时显示“正在自动应用并重启本地服务（无需重启电脑）…”；未开启自动应用时显示暂存提示与“如何生效？”说明。
+- 设置页：完整开关（总开关/启动检查/页面访问检查/自动下载并校验/自动应用并重启服务/间隔分钟）、状态、检查按钮、Releases 链接。
 
 ## 7. 设置（`~/.fiw2/settings.json`）
 
@@ -90,6 +99,7 @@ gh release create v0.1.0 dist/fiw2-v0.1.0.zip dist/SHA256SUMS.txt \
     "checkOnLaunch": true,
     "checkOnVisit": true,
     "autoStage": true,
+    "autoApply": true,
     "checkIntervalMinutes": 30
   }
 }
@@ -107,6 +117,7 @@ gh release create v0.1.0 dist/fiw2-v0.1.0.zip dist/SHA256SUMS.txt \
 
 ## 9. 验证
 
-- 单元测试：`tests/test_workbench.py` 覆盖版本比较、校验和解析、资产选择、路径穿越拒绝、暂存后应用、旧版本忽略、备份生成。
+- 单元测试：`tests/test_workbench.py` 覆盖版本比较、校验和解析、资产选择、路径穿越拒绝、暂存后应用、旧版本忽略、备份生成；`tests/test_auto_update.py` 覆盖 `autoApply` 默认开启、检查更新后调度自动重启、关闭 `autoApply` 不重启、`FIW2_NO_AUTO_RESTART` 开关、应用后清除 `restarting`。
 - 手工：`scripts/build_release.py` 生成资产；Release 发布后通过 `/api/update/check` 检查到 `latest`；`stage_update` 下载+校验；`apply_pending_update` 应用并保留备份。
-- 真实更新演练（上线后）：发布 `v0.1.1` → 旧实例检查 → 自动下载 → 重启 → 启动器应用 → `VERSION` 更新且备份存在。
+- 真实更新演练：在一台运行新代码但 `VERSION` 较旧的 macOS（Sonoma）实例上打开工作台/点击版本号检查更新 → 自动下载校验 → LaunchAgent 自动重启本地服务 → 页面无需重启电脑自动刷新到新版本；检查 `/api/health` 的 `version` 与 `~/.fiw2/updates/auto_restart.log`。
+- Windows/Linux 回退路径通过单元测试与 `_RESTART_HELPER` 进程模式覆盖；正式发布前建议在目标系统再跑一次手工演练。

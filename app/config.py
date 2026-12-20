@@ -82,6 +82,7 @@ def default_settings(config: dict[str, Any]) -> dict[str, Any]:
             "checkOnLaunch": bool(upd.get("checkOnLaunch", True)),
             "checkOnVisit": bool(upd.get("checkOnVisit", True)),
             "autoStage": bool(upd.get("autoStage", True)),
+            "autoApply": bool(upd.get("autoApply", True)),
             "checkIntervalMinutes": int(upd.get("checkIntervalMinutes", 30)),
         },
         "ocr": {"engine": "auto"},

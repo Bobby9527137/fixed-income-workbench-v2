@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.5.1 (2026-12-20)
+
+**自动更新全自动化：无需重启电脑、无需手动退出/重启工作台**：
+
+- 新增 `update.autoApply` 设置（默认 **开启**）：发现新版后自动下载、校验 SHA-256、暂存，并立即启动后台重启助手：
+  - macOS LaunchAgent 已加载时：助手延迟约 1.6 秒执行 `launchctl kickstart -k gui/<uid>/com.bobby.fixed-income-workbench`；新的 `start.py` 进程在导入 app 前应用暂存更新（保留旧版备份与回滚），服务即刻切换为新版本；
+  - Windows/Linux/无 LaunchAgent：助手先应用暂存更新，再结束旧服务 PID 并重新启动 `start.py`。
+- 前端：设置页新增「自动应用并重启服务」开关；更新胶囊/侧栏/顶部 Banner 在自动更新时显示“正在自动更新…”/“正在自动应用并重启本地服务（无需重启电脑）…”；点击版本号或页面访问触发更新后，前端轮询 `/api/health`，检测到新版本后自动刷新页面；另有每 20 秒健康版本监测，后台更新完成后自动刷新。
+- 关闭 `autoApply` 时保持旧行为：只暂存，下次启动/重开生效；原“待重启”文案保留给该模式。
+- 更新 `docs/UPDATE.md`（机制、日志 `~/.fiw2/updates/auto_restart.log`、`FIW2_NO_AUTO_RESTART=1` 测试开关）；新增 `tests/test_auto_update.py`（5 条），全套 **136 条**单测通过。
+- 安装器与安装教程默认 tag 更新到 `v0.5.1`。
+
 ## v0.5.0 (2026-12-20)
 
 **OCR 多引擎落实：Apple Vision 系统自带 + 开源 RapidOCR，可自动/手动选择、可选安装**：

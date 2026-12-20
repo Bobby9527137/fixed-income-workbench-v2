@@ -150,6 +150,7 @@ class AppContext:
         state["enabled"] = bool(settings.get("enabled", True))
         state["repo"] = settings.get("repo", state.get("repo", ""))
         state["autoStage"] = bool(settings.get("autoStage", True))
+        state["autoApply"] = bool(settings.get("autoApply", True))
         return state
 
     def state(self) -> dict[str, Any]:
@@ -485,7 +486,7 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                     if repo and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
                         raise ValueError("repo 必须形如 owner/name")
                     clean["repo"] = repo
-                for key in ("checkOnLaunch", "checkOnVisit", "autoStage"):
+                for key in ("checkOnLaunch", "checkOnVisit", "autoStage", "autoApply"):
                     if key in patch:
                         clean[key] = bool(patch[key])
                 if "checkIntervalMinutes" in patch:

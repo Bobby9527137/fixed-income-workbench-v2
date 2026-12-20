@@ -20,6 +20,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -37,6 +39,36 @@ _CHECK_TIMEOUT = 8.0
 _DOWNLOAD_TIMEOUT = 120.0
 _MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 _UA = "fiw2-updater/0.1 (+https://github.com/Bobby9527137/fixed-income-workbench-v2)"
+_SERVICE_LABEL = "com.bobby.fixed-income-workbench"
+_last_auto_restart = 0.0
+
+# Detached helper used to apply a freshly staged update without rebooting the Mac.
+# launchd mode: kick the LaunchAgent; the new start.py process applies the staged update before importing app.
+# process mode (Windows/Linux/dev): apply in the helper, stop the old server pid, start a fresh start.py.
+_RESTART_HELPER = r'''
+import os, sys, time, subprocess, signal
+mode = sys.argv[1]
+time.sleep(max(0.0, float(os.environ.get("FIW2_RESTART_DELAY", "1.6"))))
+if mode == "launchd":
+    uid = getattr(os, "getuid", lambda: 0)()
+    subprocess.run(["/bin/launchctl", "kickstart", "-k", "gui/%s/%s" % (uid, sys.argv[2])],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+else:
+    root, old_pid, port = sys.argv[2], int(sys.argv[3]), sys.argv[4]
+    sys.path.insert(0, root)
+    try:
+        from app import updater as _updater
+        _updater.apply_pending_update(root)
+    except Exception:
+        pass
+    try:
+        os.kill(old_pid, signal.SIGTERM)
+    except Exception:
+        pass
+    time.sleep(1.2)
+    subprocess.Popen([sys.executable, os.path.join(root, "start.py"), "--port", port, "--no-browser"],
+                     cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+'''
 
 
 def _now() -> str:
@@ -267,7 +299,15 @@ def check_update(force: bool = False, config: dict[str, Any] | None = None, stag
             should_stage = bool(settings.get("autoStage", True)) if stage is None else stage
             if state["hasUpdate"] and should_stage:
                 try:
-                    stage_update(str(latest), str(asset.get("browser_download_url")), expected, str(asset.get("name")))
+                    staged_res = stage_update(str(latest), str(asset.get("browser_download_url")), expected, str(asset.get("name")))
+                    auto_apply = bool(settings.get("autoApply", True))
+                    state["autoApply"] = auto_apply
+                    if auto_apply and staged_res.get("staged"):
+                        state["staged"] = True
+                        state["stagedVersion"] = str(latest)
+                        state["restarting"] = _schedule_auto_restart()
+                        state["autoApplyAt"] = _now()
+                    _write_json(_state_file(), state)
                 except Exception as exc:  # staging failure must not kill the check result
                     state["error"] = f"更新包下载/暂存失败: {exc}"
                     _write_json(_state_file(), state)
@@ -432,8 +472,66 @@ def apply_pending_update(root: Path | None = None) -> dict[str, Any] | None:
     state = _read_json(_state_file())
     state.update({"staged": False, "applied": version, "appliedAt": _now(), "current": version})
     state.pop("stagedVersion", None)
+    state.pop("restarting", None)
     _write_json(_state_file(), state)
     return {"applied": version, "backup": str(backup_dir)}
+
+
+# --------------------------------------------------------------------------
+# automatic apply + service restart (no computer reboot, no manual restart)
+# --------------------------------------------------------------------------
+def _launchd_service_loaded() -> bool:
+    if sys.platform != "darwin":
+        return False
+    try:
+        probe = subprocess.run(
+            ["/bin/launchctl", "print", f"gui/{os.getuid()}/{_SERVICE_LABEL}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4,
+        )
+        return probe.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _schedule_auto_restart(port: int | None = None) -> bool:
+    """Spawn a detached helper that restarts the local service and applies the staged update.
+
+    macOS LaunchAgent: `launchctl kickstart -k` -> start.py applies pending before importing app.
+    Other environments: helper applies pending, stops the old server pid and starts start.py again.
+    """
+    global _last_auto_restart
+    if os.environ.get("FIW2_NO_AUTO_RESTART", "").strip():
+        return False
+    now = time.time()
+    with _LOCK:
+        if now - _last_auto_restart < 20:
+            return False
+        _last_auto_restart = now
+    log_path = paths.updates_dir() / "auto_restart.log"
+    try:
+        mode = "launchd" if _launchd_service_loaded() else "process"
+        port_s = str(port or os.environ.get("FIW2_PORT") or "8790")
+        cmd = [sys.executable, "-c", _RESTART_HELPER, mode]
+        if mode == "launchd":
+            cmd.append(_SERVICE_LABEL)
+        else:
+            cmd.extend([str(paths.ROOT), str(os.getpid()), port_s])
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env.setdefault("FIW2_RESTART_DELAY", "1.6")
+        with log_path.open("ab", buffering=0) as log:
+            subprocess.Popen(
+                cmd, cwd=str(paths.ROOT), stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                start_new_session=True, close_fds=True, env=env,
+            )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        try:
+            with log_path.open("a", encoding="utf-8") as fh:
+                fh.write(f"[schedule failed {_now()}] {type(exc).__name__}: {exc}\n")
+        except Exception:  # noqa: BLE001
+            pass
+        return False
 
 
 # --------------------------------------------------------------------------

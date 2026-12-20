@@ -21,7 +21,7 @@
 - **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、旧版引导式场景演练（5 个内置场景包 + 用户自定义场景；v0.4.0 起折叠在决策工作流页底部，自动用各工具内置示例填好并跑完每一步）。
 - **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
 - **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
-- **自动更新**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → 下次启动原子应用（备份 + 回滚）。
+- **自动更新（全自动）**：启动 + 页面访问（节流）+ 手动检查 GitHub Releases → 下载 → SHA-256 校验 → 暂存 → **默认自动应用并重启本地服务（macOS 通过 LaunchAgent `kickstart`，无需重启电脑/无需手动退出应用）**，页面自动刷新到新版本；也可在设置中关闭「自动应用并重启服务」改为下次启动生效；保留旧版备份与回滚。
 - **可选 OCR（多引擎可切换）**：投标簿记 / 报价要素的截图识别支持 **Apple Vision（macOS 系统自带，免安装，默认优先）** 与 **RapidOCR（开源 Apache-2.0 · PaddleOCR PP-OCR 模型 ONNX 版，可选环境 `python scripts/setup_envs.py --env ocr`）**；自动模式在 macOS 优先 Vision、其他平台用 RapidOCR，也可在「设置 → OCR 截图识别」或 `FIW2_OCR_ENGINE` 环境变量手动选择。无可用 OCR 时文本/表格路径照常工作。详见 [docs/OCR.md](docs/OCR.md)。
 
 > 旧工具仓库（`../境内债制表工具`、`../bidbook_tool` 等）保持原样、仅作参考；V2 运行不再需要它们。旧版 `tools.json` + `app/manager.py` 子服务能力仅作兼容保留，前台不再使用。
@@ -34,7 +34,7 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.0.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.0/scripts/install_macos.sh"'
+> bash -c 'd=$(mktemp -d) && curl -fsSL --retry 3 https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.1.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.1/scripts/install_macos.sh"'
 > ```
 > 自动检查/安装 Python 3.10+、部署工作台到 `~/fixed-income-workbench-v2`、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
@@ -124,7 +124,7 @@ fixed-income-workbench-v2/
 │   ├── workflows/           # ★ 决策工作流引擎（bond_decision / quote_settlement / portfolio_review）
 │   └── web/                 # 原生 SPA：index.html / assets/app.js / assets/style.css
 ├── scripts/                 # build_release / check_update / setup_envs / audit_platform
-├── tests/                   # 131 条 unittest（test_workbench + test_native + test_providers + test_workflows）
+├── tests/                   # 136 条 unittest（test_workbench + test_native + test_providers + test_workflows）
 ├── .github/workflows/ci.yml # macOS + Windows CI（测试/审计/服务烟测/启动器检查）
 ├── requirements/            # ocr.txt（可选）+ 旧环境依赖（兼容保留）
 └── docs/                    # ARCHITECTURE / UPDATE / TERMINAL_API_RESEARCH / ACCEPTANCE / ENV / WORKFLOWS
@@ -170,11 +170,11 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 131 条：服务/更新/原生工具/数据源适配器/决策工作流
+python -m unittest discover -s tests -v       # 136 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.5.0.zip + SHA256SUMS.txt
-gh release create v0.5.0 dist/fiw2-v0.5.0.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.0" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.5.1.zip + SHA256SUMS.txt
+gh release create v0.5.1 dist/fiw2-v0.5.1.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.1" --notes-file CHANGELOG.md
 ```
 
 ## 文档

@@ -296,11 +296,14 @@
     </header>`;
   }
 
+  function updateAutoApplying(u) {
+    return !!(u && u.staged && (u.restarting || u.autoApply !== false));
+  }
   function updatePillHtml() {
     const u = S.state?.update || {};
     let cls = 'update-pill', html = '';
     if (S.updateBusy) return { cls, html: `<span class="spinner" style="width:11px;height:11px;border-width:1.5px"></span><span>检查中…</span>` };
-    if (u.staged) { cls += ' has-update'; html = `<span class="dot"></span><span>更新 v${esc(u.stagedVersion || u.latest)} 待重启</span>`; }
+    if (u.staged) { cls += ' has-update'; const applying = updateAutoApplying(u); html = `<span class="dot"></span><span>${applying ? `更新 v${esc(u.stagedVersion || u.latest)} 自动应用中…` : `更新 v${esc(u.stagedVersion || u.latest)} 待重启`}</span>`; }
     else if (u.hasUpdate) { cls += ' has-update'; html = `<span class="dot"></span><span>发现 v${esc(u.latest)}</span>`; }
     else if (u.error) { cls += ' error'; html = `<span class="dot"></span><span>更新检查异常</span>`; }
     else { html = `<span class="dot"></span><span>已是最新 v${esc(S.state?.version || '')}</span>`; }
@@ -309,7 +312,7 @@
   function sideUpdateHtml() {
     const u = S.state?.update || {};
     if (S.updateBusy) return { cls: 'side-update', html: `<span class="spinner" style="width:11px;height:11px;border-width:1.5px"></span><span class="label">正在检查更新…</span>` };
-    if (u.staged) return { cls: 'side-update has-update', html: `<span class="dot"></span><span class="label">新版本 v${esc(u.stagedVersion || u.latest)} 已就绪 · 重启生效</span>` };
+    if (u.staged) { const applying = updateAutoApplying(u); return { cls: 'side-update has-update', html: `<span class="dot"></span><span class="label">${applying ? `新版本 v${esc(u.stagedVersion || u.latest)} 正在自动更新…` : `新版本 v${esc(u.stagedVersion || u.latest)} 已就绪 · 重启生效`}</span>` }; }
     if (u.hasUpdate) return { cls: 'side-update has-update', html: `<span class="dot"></span><span class="label">发现新版本 v${esc(u.latest)} · 点击下载</span>` };
     if (u.error) return { cls: 'side-update error', html: `<span class="dot"></span><span class="label">更新检查异常 · 点击重试</span>` };
     return { cls: 'side-update', html: `<span class="dot"></span><span class="label">已是最新版本</span>` };
@@ -323,6 +326,10 @@
   function pageBannerHtml() {
     const u = S.state?.update || {};
     if (u.staged) {
+      const applying = updateAutoApplying(u);
+      if (applying) {
+        return `<div class="update-banner">${icon('download', 16)}<span>新版本 v${esc(u.stagedVersion || u.latest)} 已验证，正在自动应用并重启本地服务（无需重启电脑）…</span><span class="spacer"></span>${u.htmlUrl ? `<a class="link-btn" href="${esc(u.htmlUrl)}" target="_blank" rel="noreferrer">发布说明</a>` : ''}</div>`;
+      }
       return `<div class="update-banner">${icon('download', 16)}<span>新版本 v${esc(u.stagedVersion || u.latest)} 已验证并暂存</span><span class="spacer"></span><button class="link-btn" data-action="restart-hint">如何生效？</button>${u.htmlUrl ? `<a class="link-btn" href="${esc(u.htmlUrl)}" target="_blank" rel="noreferrer">发布说明</a>` : ''}</div>`;
     }
     return '';
@@ -742,10 +749,11 @@
             ${row('启用自动更新', '从 GitHub Releases 检查新版本；不会阻断离线使用。', sw('enabled', upd.enabled !== false))}
             ${row('启动时检查', '每次启动工作台时检查一次更新。', sw('checkOnLaunch', upd.checkOnLaunch !== false))}
             ${row('页面访问时检查', '每次打开/刷新页面时检查（服务端按间隔节流）。', sw('checkOnVisit', upd.checkOnVisit !== false))}
-            ${row('自动下载并暂存', '发现新版本后自动下载、校验 SHA-256 并暂存；下次启动生效。', sw('autoStage', upd.autoStage !== false))}
+            ${row('自动下载并校验', '发现新版本后自动下载并校验 SHA-256。', sw('autoStage', upd.autoStage !== false))}
+            ${row('自动应用并重启服务', '下载校验完成后自动替换本地代码并重启后台服务，无需重启电脑；页面会自动刷新。关闭后新版本只暂存，待下次启动生效。', sw('autoApply', upd.autoApply !== false))}
             ${row('检查间隔（分钟）', '页面访问时的最小检查间隔。', `<input class="input num-input" type="number" min="5" max="1440" step="1" data-setting-number="checkIntervalMinutes" value="${Number(upd.checkIntervalMinutes ?? 30)}" />`)}
             <div class="setting-row">
-              <div class="setting-info"><div class="setting-name">更新状态</div><div class="setting-desc">仓库 <span class="mono">${esc(upd.repo || '')}</span><br/>${u.checkedAt ? `上次检查：${fmtDateTime(u.checkedAt)}` : '尚未检查'}${u.error ? ` · <span style="color:var(--red)">${esc(u.error)}</span>` : ''}${u.staged ? ' · 新版本已暂存，重启工作台后生效' : ''}</div></div>
+              <div class="setting-info"><div class="setting-name">更新状态</div><div class="setting-desc">仓库 <span class="mono">${esc(upd.repo || '')}</span><br/>${u.checkedAt ? `上次检查：${fmtDateTime(u.checkedAt)}` : '尚未检查'}${u.error ? ` · <span style="color:var(--red)">${esc(u.error)}</span>` : ''}${u.staged ? (updateAutoApplying(u) ? ' · 新版本正在自动应用并重启本地服务…' : ' · 新版本已暂存，重启工作台或重新打开应用后生效') : ''}</div></div>
               <div class="setting-control"><button class="btn" data-action="refresh-update">${icon('refresh', 14)} 检查更新</button>${u.htmlUrl ? `<a class="btn ghost" href="${esc(u.htmlUrl)}" target="_blank" rel="noreferrer">${icon('external', 14)} Releases</a>` : ''}</div>
             </div>
           </section>
@@ -1101,7 +1109,7 @@
     'refresh-update': () => refreshUpdate(true),
     'refresh-recent': () => refreshRecent(),
     'refresh-inbox': () => refreshInbox(),
-    'restart-hint': () => toast('退出并重新打开工作台，新版本会在启动时自动应用'),
+    'restart-hint': () => toast('开启“自动应用并重启服务”后，工作台会自动替换代码并重启后台服务（无需重启电脑）；也可关闭应用后重新打开生效'),
     'filter-tools': (el) => { S.toolFilter = el.dataset.group || 'all'; render(); },
     'open-external': (el) => { const u = el.dataset.url; if (u) window.open(u, '_blank', 'noopener'); },
     'copy-inbox': (el) => { const it = (S.inbox || []).find((x) => String(x.id) === String(el.dataset.id)); if (it) copyText(it.payload || '', '内容已复制'); },
@@ -1247,14 +1255,34 @@
     const btn = $('#theme-btn'); if (btn) btn.innerHTML = icon(effectiveTheme() === 'dark' ? 'sun' : 'moon', 17);
     if (S.page === 'settings') render();
   }
+  async function waitForAutoUpdate(info) {
+    const target = info?.stagedVersion || info?.latest || '';
+    const before = S.state?.version || '';
+    const started = Date.now();
+    toast(target ? `正在自动应用 v${target} 并重启本地服务（无需重启电脑）…` : '正在自动应用更新并重启本地服务…');
+    while (Date.now() - started < 45000) {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      try {
+        const h = await api('/api/health');
+        if (h && h.ok && h.version && (target ? h.version === target : h.version !== before)) {
+          toast(`已更新到 v${h.version}，页面即将刷新`);
+          setTimeout(() => location.reload(), 500);
+          return;
+        }
+      } catch (e) { /* local service is restarting */ }
+    }
+    toast('自动更新等待超时，请刷新页面或查看日志 ~/Library/Logs/fixed-income-workbench.err.log', 'error');
+  }
   async function refreshUpdate(force = true) {
     if (S.updateBusy) return;
     S.updateBusy = true; renderUpdatePills();
+    let autoWait = null;
     try {
       const res = await api('/api/update/check', { method: 'POST', body: { force } });
       if (res.update && S.state) S.state.update = res.update;
       const u = res.update || {};
-      if (u.staged) toast(`新版本 v${u.stagedVersion || u.latest} 已下载并校验完成，重启后生效`);
+      if (updateAutoApplying(u)) autoWait = u;
+      else if (u.staged) toast(`新版本 v${u.stagedVersion || u.latest} 已下载并校验完成，重启后生效`);
       else if (u.hasUpdate) toast(`发现新版本 v${u.latest}`);
       else if (u.error) toast('检查更新失败：' + u.error, 'error');
       else toast('已是最新版本');
@@ -1264,6 +1292,7 @@
       if (S.page === 'settings') { S.settingsData = null; try { await ensureSettings(); } catch (e) { /* ignore */ } render(); }
       else if (S.page !== 'tool') { render(); }
     }
+    if (autoWait) await waitForAutoUpdate(autoWait);
   }
   function renderPageBanner() { const el = $('#page-banner'); if (el) el.innerHTML = pageBannerHtml(); }
   function renderUpdatePillsSafe() { renderUpdatePills(); }
@@ -1383,8 +1412,22 @@
     onRouteChange();
     setInterval(poll, 60000);
     if (S.state?.updateConfig?.checkOnVisit !== false) {
-      api('/api/update/check', { method: 'POST', body: { force: false } }).then((res) => { if (res.update && S.state) { S.state.update = res.update; renderUpdatePills(); renderPageBanner(); } }).catch(() => {});
+      api('/api/update/check', { method: 'POST', body: { force: false } }).then((res) => {
+        if (res.update) {
+          if (S.state) S.state.update = res.update;
+          renderUpdatePills(); renderPageBanner();
+          if (updateAutoApplying(res.update)) waitForAutoUpdate(res.update);
+        }
+      }).catch(() => {});
     }
+    // If a background auto-update restarts the local service to a new version, refresh the page automatically.
+    setInterval(async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const h = await api('/api/health');
+        if (h && h.ok && h.version && S.state?.version && h.version !== S.state.version) location.reload();
+      } catch (e) { /* backend restarting; next tick will retry */ }
+    }, 20000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrap);
