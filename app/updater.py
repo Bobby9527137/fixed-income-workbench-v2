@@ -47,27 +47,36 @@ _last_auto_restart = 0.0
 # process mode (Windows/Linux/dev): apply in the helper, stop the old server pid, start a fresh start.py.
 _RESTART_HELPER = r'''
 import os, sys, time, subprocess, signal
+def _log(msg):
+    print("[%s] %s" % (time.strftime("%Y-%m-%dT%H:%M:%S"), msg), flush=True)
 mode = sys.argv[1]
-time.sleep(max(0.0, float(os.environ.get("FIW2_RESTART_DELAY", "1.6"))))
+delay = max(0.0, float(os.environ.get("FIW2_RESTART_DELAY", "1.6")))
+_log("helper start mode=%s delay=%.1fs" % (mode, delay))
+time.sleep(delay)
 if mode == "launchd":
     uid = getattr(os, "getuid", lambda: 0)()
-    subprocess.run(["/bin/launchctl", "kickstart", "-k", "gui/%s/%s" % (uid, sys.argv[2])],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    label = sys.argv[2]
+    result = subprocess.run(["/bin/launchctl", "kickstart", "-k", "gui/%s/%s" % (uid, label)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    _log("launchctl kickstart rc=%s label=%s" % (result.returncode, label))
 else:
     root, old_pid, port = sys.argv[2], int(sys.argv[3]), sys.argv[4]
     sys.path.insert(0, root)
     try:
         from app import updater as _updater
-        _updater.apply_pending_update(root)
-    except Exception:
-        pass
+        applied = _updater.apply_pending_update(root)
+        _log("apply_pending_update -> %r" % (applied,))
+    except Exception as exc:
+        _log("apply_pending_update failed: %s" % (exc,))
     try:
         os.kill(old_pid, signal.SIGTERM)
-    except Exception:
-        pass
+        _log("sent SIGTERM to old pid=%s" % old_pid)
+    except Exception as exc:
+        _log("could not stop old pid=%s: %s" % (old_pid, exc))
     time.sleep(1.2)
-    subprocess.Popen([sys.executable, os.path.join(root, "start.py"), "--port", port, "--no-browser"],
-                     cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen([sys.executable, os.path.join(root, "start.py"), "--port", port, "--no-browser"],
+                            cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    _log("started new server pid=%s port=%s" % (proc.pid, port))
 '''
 
 
@@ -519,11 +528,15 @@ def _schedule_auto_restart(port: int | None = None) -> bool:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         env.setdefault("FIW2_RESTART_DELAY", "1.6")
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{_now()}] scheduling auto restart mode={mode} old_pid={os.getpid()} port={port_s}\n")
         with log_path.open("ab", buffering=0) as log:
-            subprocess.Popen(
+            proc = subprocess.Popen(
                 cmd, cwd=str(paths.ROOT), stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                 start_new_session=True, close_fds=True, env=env,
             )
+        with log_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{_now()}] helper spawned pid={proc.pid} mode={mode}\n")
         return True
     except Exception as exc:  # noqa: BLE001
         try:
