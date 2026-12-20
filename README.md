@@ -48,21 +48,12 @@
    ```bash
    python3 scripts/setup_envs.py --env ocr    # 建议 Python 3.11 / 3.12
    ```
-4. 本地 macOS 应用（**不走 App Store、无需开发者证书**，三种外壳均已试做，详见 [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md)）：
-   - **当前采用：AppleScript 启动器**（安装器已自动完成；无需 Xcode/CLT，打开默认浏览器，`osacompile` 生成，ad-hoc 签名）：
+4. 本地 macOS 应用（**唯一当前支持：AppleScript 启动器**；不走 App Store、无需开发者证书；详见 [docs/LOCAL_APPS.md](docs/LOCAL_APPS.md)）：
+   - **AppleScript 启动器**（安装器已自动完成；无需 Xcode/CLT，打开默认浏览器，`osacompile` 生成，ad-hoc 签名）：
      ```bash
      bash scripts/make_local_mac_app.sh --app "$HOME/Applications/固收工作台.app" --port 8790
      ```
-   - **Swift 原生 WKWebView**（独立窗口、自定义图标/菜单；备选，仅构建时需要免费 CLT）：
-     ```bash
-     xcode-select --install
-     bash scripts/make_swift_mac_app.sh --app "$HOME/Applications/固收工作台 Swift.app" --port 8790
-     ```
-   - **pywebview + WKWebView**（Python 桌面壳备选，需先建 venv 安装 `pywebview==5.4` 与 PyObjC；见 docs/LOCAL_APPS.md）：
-     ```bash
-     bash scripts/make_webview_mac_app.sh --venv "$HOME/.fiw2/runtime/envs/desktop" --app "$HOME/Applications/固收工作台 WebView.app"
-     ```
-   - 或 Safari 17+ 打开工作台后 **文件 → 添加到程序坞…** 生成无地址栏 Web App。所有 `.app` 均只做 ad-hoc 签名：本机自用无需证书，对外分发时才需考虑 Gatekeeper 放行或 Developer ID + 公证。
+   - Swift 原生 WKWebView 与 pywebview 外壳已归档到 `archive/macos-shells/`，不再作为默认安装入口；如本机仍有旧版 `固收工作台 Swift.app` / `固收工作台 WebView.app`，可直接删除。
 
 ### Windows（已验证）
 

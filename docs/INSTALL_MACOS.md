@@ -107,4 +107,4 @@ rm -rf ~/Applications/固收工作台.app ~/fixed-income-workbench-v2
 - **Python 下载慢/失败**：可手动从 <https://www.python.org/downloads/macos/> 安装 Python 3.11 或 3.12，然后重新运行安装命令；安装器会跳过自动下载。
 - **工作台目录位置**：默认 `~/fixed-income-workbench-v2`；可用 `FIW2_INSTALL_DIR=/自定义路径` 覆盖。应用路径可由 `FIW2_APP_PATH` 覆盖。
 - **为什么不用开发者证书？** 本机自用不需要证书、公证或 App Store；脚本用系统 `osacompile` 生成 AppleScript 应用并做 ad-hoc 签名（`codesign --force --deep --sign -`）。只有公开分发给其他 Mac 且希望免提示双击时，才需要 Developer ID + 公证。
-- **与其他本地外壳的关系**：Swift、pywebview、Safari 添加到程序坞等方案仍保留在仓库 `docs/LOCAL_APPS.md` 作为备选；当前默认安装的是 AppleScript 启动器（配置最省事、不需要编译工具链）。
+- **与其他本地外壳的关系**：当前唯一支持 AppleScript 启动器（配置最省事、不需要编译工具链）。Swift、pywebview 外壳已归档到 `archive/macos-shells/`，不再作为默认入口；旧的本机 `固收工作台 Swift.app` / `固收工作台 WebView.app` 可直接删除。
