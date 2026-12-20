@@ -79,6 +79,7 @@ def default_settings(config: dict[str, Any]) -> dict[str, Any]:
         "update": {
             "enabled": bool(upd.get("enabled", True)),
             "repo": str(upd.get("repo", "Bobby9527137/fixed-income-workbench-v2")),
+            "gitcodeRepo": str(upd.get("gitcodeRepo", "Keen-neeK/fixed-income-workbench-v2") or "").strip(),
             "checkOnLaunch": bool(upd.get("checkOnLaunch", True)),
             "checkOnVisit": bool(upd.get("checkOnVisit", True)),
             "autoStage": bool(upd.get("autoStage", True)),

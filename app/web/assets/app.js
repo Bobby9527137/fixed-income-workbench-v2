@@ -925,12 +925,13 @@
           </section>
           <section class="panel panel-pad">
             <div class="panel-title-row"><h3>自动更新</h3><span class="badge ${u.staged ? 'accent' : ''}">当前 v${esc(sd.version)}${u.staged ? ` → v${esc(u.stagedVersion || u.latest)}` : (u.hasUpdate ? ` → v${esc(u.latest)}` : '')}</span></div>
-            ${row('启用自动更新', '从 GitHub Releases 检查新版本；不会阻断离线使用。', sw('enabled', upd.enabled !== false))}
+            ${row('启用自动更新', '从 GitHub Releases 检查新版本；GitHub 检查或下载失败时自动回退 GitCode 备用仓库；不会阻断离线使用。', sw('enabled', upd.enabled !== false))}
             ${row('启动时检查', '每次启动工作台时检查一次更新。', sw('checkOnLaunch', upd.checkOnLaunch !== false))}
             ${row('页面访问时检查', '每次打开/刷新页面时检查（服务端按间隔节流）。', sw('checkOnVisit', upd.checkOnVisit !== false))}
             ${row('自动下载并校验', '发现新版本后自动下载并校验 SHA-256。', sw('autoStage', upd.autoStage !== false))}
             ${row('自动应用并重启服务', '下载校验完成后自动替换本地代码并重启后台服务，无需重启电脑；页面会自动刷新。关闭后新版本只暂存，待下次启动生效。', sw('autoApply', upd.autoApply !== false))}
-            ${row('更新镜像地址（可选）', '直连 GitHub 慢时填写静态镜像目录（如 https://your-mirror.example/fiw2/）或模板（含 {asset}）；先试镜像，SHA-256 校验失败或不可用时自动回退 GitHub。', `<input class="input" type="text" data-setting-text="mirror" value="${esc(upd.mirror || '')}" placeholder="https://your-mirror.example/fiw2/" spellcheck="false" autocomplete="off" />`)}
+            ${row('GitCode 备用仓库（可选）', 'GitHub 检查失败或更新包下载失败时，从该 GitCode 仓库读取 Release 与源码归档作为备用更新源（需仓库 Release 说明含 SHA-256 标记，随官方发布脚本自动生成）。留空则禁用备用源。', `<input class="input" type="text" data-setting-text="gitcodeRepo" value="${esc(upd.gitcodeRepo || '')}" placeholder="Keen-neeK/fixed-income-workbench-v2" spellcheck="false" autocomplete="off" />`)}
+            ${row('更新镜像地址（可选）', '直连 GitHub 慢时填写静态镜像目录（如 https://your-mirror.example/fiw2/）或模板（含 {asset}）；先试镜像，SHA-256 校验失败或不可用时自动回退 GitHub 与 GitCode。', `<input class="input" type="text" data-setting-text="mirror" value="${esc(upd.mirror || '')}" placeholder="https://your-mirror.example/fiw2/" spellcheck="false" autocomplete="off" />`)}
             ${row('检查间隔（分钟）', '页面访问和后台预下载的最小检查间隔（后台按此间隔检查并提前下载）。', `<input class="input num-input" type="number" min="5" max="1440" step="1" data-setting-number="checkIntervalMinutes" value="${Number(upd.checkIntervalMinutes ?? 30)}" />`)}
             <div class="setting-row">
               <div class="setting-info"><div class="setting-name">更新状态</div><div class="setting-desc">仓库 <span class="mono">${esc(upd.repo || '')}</span><br/>${u.checkedAt ? `上次检查：${fmtDateTime(u.checkedAt)}` : '尚未检查'}${u.error ? ` · <span style="color:var(--red)">${esc(u.error)}</span>` : ''}${u.staged ? (updateAutoApplying(u) ? ' · 新版本正在自动应用并重启本地服务…' : ' · 新版本已暂存，重启工作台或重新打开应用后生效') : ''}</div></div>

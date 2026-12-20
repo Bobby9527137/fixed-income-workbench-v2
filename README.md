@@ -21,7 +21,7 @@
 - **本地数据**：SQLite 收件箱/审计、结果自动归档到 `~/.fiw2/exports/`、最近产物、旧版引导式场景演练（5 个内置场景包 + 用户自定义场景；v0.4.0 起折叠在决策工作流页底部，自动用各工具内置示例填好并跑完每一步）。
 - **数据源**：5 个只读适配器已实现（`app/providers/adapters.py`）——Tushare Pro HTTP、同花顺 iFinD HTTP、WindPy（本机终端）、Eastmoney Choice EmQuantAPI（本机终端）、AKShare；凭据只从环境变量读取。通过 `POST /api/providers/query` 或 MCP 的 `provider_query` 调用（`bond_info` / `snapshot` / `history` / `yield_curve` / `raw`，各适配器可用动作见 `/api/providers`）。真实联网调用需要本机已有对应账号/终端权限；未配置时返回明确中文错误。
 - **MCP 桥**：`python -m app.mcp_server`（stdio），可列出/读取/运行 13 个原生工具，并可调用数据源查询；供 DSH 等 MCP 客户端调用。
-- **自动更新（全自动 + 预下载 + 镜像）**：启动、页面访问、后台定时检查（预下载）→ 下载 → 优先用 GitHub asset digest 做 SHA-256 校验（无 digest 时回退校验文件）→ 暂存 → **默认自动应用并重启本地服务（macOS 通过 LaunchAgent `kickstart`，无需重启电脑/无需手动退出应用）**，页面自动刷新；手动点击版本号/“检查更新”即使关闭自动应用也会立即应用（`POST /api/update/apply`）；设置支持更新镜像地址（目录/模板，失败自动回退 GitHub）；保留旧版备份与回滚。详见 [docs/UPDATE.md](docs/UPDATE.md)、[docs/MIRRORS.md](docs/MIRRORS.md)。
+- **自动更新（全自动 + 预下载 + 镜像 + GitCode 备用源）**：启动、页面访问、后台定时检查（预下载）→ 下载 → 优先用 GitHub asset digest 做 SHA-256 校验（无 digest 时回退校验文件）→ 暂存 → **默认自动应用并重启本地服务（macOS 通过 LaunchAgent `kickstart`，无需重启电脑/无需手动退出应用）**，页面自动刷新；手动点击版本号/“检查更新”即使关闭自动应用也会立即应用（`POST /api/update/apply`）；设置支持更新镜像地址（目录/模板，失败自动回退 GitHub）；**GitHub API 或更新包下载失败时自动回退 GitCode 备用仓库**（`update.gitcodeRepo`，默认 `Keen-neeK/fixed-income-workbench-v2`，用 GitCode Release 中的源码归档 SHA-256 标记校验）；保留旧版备份与回滚。详见 [docs/UPDATE.md](docs/UPDATE.md)、[docs/MIRRORS.md](docs/MIRRORS.md)。
 - **内置教程中心（v0.5.4）**：右上角「教程」按钮，每次新版本更新后首次打开页面自动弹出按版本记录的教程；包含 13 个工具用法、3 个决策工作流、本地 API/数据源 API/凭据/端口、curl 示例、MCP 客户端配置、远程协助、更新与镜像说明（离线内置 `app/web/assets/guide.js`）。
 - **远程协助（v0.5.4）**：GitHub Release 默认是被协助端（客户端），侧栏「远程协助」生成一次性协助码 + 局域网/Tailscale 地址（默认 8792），客户端页面保持打开并心跳（45 秒无心跳失效）；主控端只在本机 `~/.fiw2/remote.json` 写入 `{"master": true}` 后出现「发起协助」面板，输入地址+协助码打开被协助端工作台；主控端不监听远程控制入口，客户端无法反向控制主控端。详见 [docs/REMOTE.md](docs/REMOTE.md)。
 - **可选 OCR（多引擎可切换）**：投标簿记 / 报价要素的截图识别支持 **Apple Vision（macOS 系统自带，免安装，默认优先）** 与 **RapidOCR（开源 Apache-2.0 · PaddleOCR PP-OCR 模型 ONNX 版，可选环境 `python scripts/setup_envs.py --env ocr`）**；自动模式在 macOS 优先 Vision、其他平台用 RapidOCR，也可在「设置 → OCR 截图识别」或 `FIW2_OCR_ENGINE` 环境变量手动选择。无可用 OCR 时文本/表格路径照常工作。详见 [docs/OCR.md](docs/OCR.md)。
@@ -36,7 +36,7 @@
 
 > **一键安装本地应用（当前默认：AppleScript 启动器，无需 App Store / 开发者证书 / Xcode）**：
 > ```bash
-> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.4.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.4/scripts/install_macos.sh"'
+> bash -c 'd=$(mktemp -d) && curl --http1.1 -fsSL --retry 5 --retry-all-errors https://github.com/Bobby9527137/fixed-income-workbench-v2/archive/refs/tags/v0.5.5.tar.gz -o "$d/src.tgz" && tar -xzf "$d/src.tgz" -C "$d" && bash "$d/fixed-income-workbench-v2-0.5.5/scripts/install_macos.sh"'
 > ```
 > 自动检查/安装 Python 3.10+、**完整覆盖安装**到 `~/fixed-income-workbench-v2`（无论之前是哪个版本，不残留旧版程序文件；`~/.fiw2` 用户数据、设置与导出产物保留）、生成 `~/Applications/固收工作台.app`、配置 LaunchAgent 登录自启并打开应用。完整教程（含更新、卸载、排错）见 [docs/INSTALL_MACOS.md](docs/INSTALL_MACOS.md)。
 
@@ -175,11 +175,12 @@ python -m app.mcp_server     # cwd = 仓库根目录；FIW2_URL 可覆盖 8790
 ## 测试与发布
 
 ```bash
-python -m unittest discover -s tests -v       # 144 条：服务/更新/原生工具/数据源适配器/决策工作流
+python -m unittest discover -s tests -v       # 152 条：服务/更新/原生工具/数据源适配器/决策工作流
 python scripts/audit_platform.py              # 跨平台静态审计
 python scripts/smoke_server.py                # 跨平台服务烟测（临时 FIW2_HOME，原生 API 实跑）
-python scripts/build_release.py               # dist/fiw2-v0.5.4.zip + SHA256SUMS.txt
-gh release create v0.5.4 dist/fiw2-v0.5.4.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.4" --notes-file CHANGELOG.md
+python scripts/build_release.py               # dist/fiw2-v0.5.5.zip + SHA256SUMS.txt
+gh release create v0.5.5 dist/fiw2-v0.5.5.zip dist/SHA256SUMS.txt dist/install-macos.command --title "v0.5.5" --notes-file CHANGELOG.md
+$env:FIW2_GITCODE_TOKEN = "<Token>"; python scripts/publish_gitcode.py --version 0.5.5
 ```
 
 ## 文档

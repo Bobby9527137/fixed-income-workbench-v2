@@ -1,7 +1,9 @@
-"""Auto-update: check GitHub Releases, download + verify + stage, apply on next start.
+"""Auto-update: check GitHub Releases with a GitCode fallback, download + verify + stage, apply on next start.
 
 Design goals (v2):
   * check on launch, on first page visit (throttled) and on demand;
+  * if GitHub check or download fails, use the configured GitCode mirror release
+    (source archive + SHA-256 marker in the release body) as a backup;
   * every release asset is verified by SHA-256 before it is unpacked;
   * staging is isolated (<home>/updates/staged/<version>/) — the running app is
     never touched while the server is up;
@@ -41,6 +43,7 @@ _DOWNLOAD_TIMEOUT = 120.0
 _MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 _UA = "fiw2-updater/0.1 (+https://github.com/Bobby9527137/fixed-income-workbench-v2)"
 _SERVICE_LABEL = "com.bobby.fixed-income-workbench"
+_GITCODE_API = "https://api.gitcode.com/api/v5"
 _last_auto_restart = 0.0
 
 # Detached helper used to apply a freshly staged update without rebooting the Mac.
@@ -199,8 +202,22 @@ def _headers() -> dict[str, str]:
     return headers
 
 
-def _http_get_bytes(url: str, timeout: float = _CHECK_TIMEOUT, max_bytes: int = _MAX_DOWNLOAD_BYTES) -> bytes:
-    req = urllib.request.Request(url, headers=_headers())
+def _plain_headers() -> dict[str, str]:
+    """Headers for third-party mirrors/archives: never send GitHub credentials there."""
+    return {"Accept": "*/*", "User-Agent": _UA}
+
+
+def _gitcode_headers() -> dict[str, str]:
+    headers = {"Accept": "application/json", "User-Agent": _UA}
+    token = os.environ.get("FIW2_GITCODE_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def _http_get_bytes(url: str, timeout: float = _CHECK_TIMEOUT, max_bytes: int = _MAX_DOWNLOAD_BYTES,
+                    headers: dict[str, str] | None = None) -> bytes:
+    req = urllib.request.Request(url, headers=headers if headers is not None else _headers())
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read(max_bytes + 1)
     if len(data) > max_bytes:
@@ -267,8 +284,119 @@ def _resolve_expected_sha256(asset: dict[str, Any], assets: list[dict[str, Any]]
     return None
 
 
+def _gitcode_repo(settings: dict[str, Any]) -> str:
+    return str(settings.get("gitcodeRepo", "") or "").strip()
+
+
+def _gitcode_expected_sha256(text: str, version: str) -> str | None:
+    """Read the mirror's own checksum marker from the GitCode release body.
+
+    Expected marker (published by scripts/publish_gitcode.py):
+        SHA256SUMS: <64 hex>  fiw2-v<version>.zip
+    The source archive is a different byte stream from the GitHub asset, so it
+    must carry and verify against its own published digest.
+    """
+    name = f"fiw2-v{version}.zip".lower()
+    for line in str(text or "").splitlines():
+        m = re.search(r"\b([0-9a-fA-F]{64})\b", line)
+        if m and (name in line.lower() or "sha256" in line.lower()):
+            return m.group(1).lower()
+    m = re.search(r"(?i)sha256(?:sums)?\s*[:=]\s*([0-9a-f]{64})", str(text or ""))
+    return m.group(1).lower() if m else None
+
+
+def _gitcode_release_info(repo: str, version: str | None = None) -> dict[str, Any]:
+    """Fetch one GitCode mirror release (latest or a given version), including its archive digest."""
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
+        raise ValueError("gitcodeRepo 必须形如 owner/name")
+    wanted = str(version or "").strip()
+    if wanted.lower().startswith("v"):
+        wanted = wanted[1:]
+    if wanted:
+        tag = "v" + wanted
+        api = f"{_GITCODE_API}/repos/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}"
+    else:
+        api = f"{_GITCODE_API}/repos/{repo}/releases/latest"
+    body = json.loads(_http_get_bytes(api, headers=_gitcode_headers()).decode("utf-8"))
+    tag = str(body.get("tag_name") or "").strip()
+    latest = tag[1:] if tag.lower().startswith("v") else tag
+    if not latest:
+        raise RuntimeError("GitCode release 缺少 tag_name")
+    parse_version(latest)
+    if wanted and latest != wanted:
+        raise RuntimeError(f"GitCode release 版本不匹配：期望 {wanted}，实际 {latest}")
+    text = str(body.get("body") or "")
+    sha = _gitcode_expected_sha256(text, latest)
+    if not sha:
+        raise RuntimeError("GitCode Release 缺少 SHA-256 校验标记（发行说明需包含 SHA256SUMS 行）")
+    asset_url = ""
+    for asset in body.get("assets") or []:
+        name = str(asset.get("name") or "")
+        url = str(asset.get("browser_download_url") or "")
+        if url and (name.lower().endswith(".zip") or url.lower().split("?", 1)[0].endswith(".zip")):
+            asset_url = url
+            break
+    if not asset_url:
+        # GitCode source archive for the tag (works without a release asset upload).
+        asset_url = f"https://raw.gitcode.com/{repo}/archive/refs/heads/{tag}.zip"
+    return {
+        "version": latest, "tag": tag, "releaseName": str(body.get("name") or ""),
+        "notes": text[:6000], "publishedAt": str(body.get("created_at") or body.get("published_at") or ""),
+        "htmlUrl": f"https://gitcode.com/{repo}/releases/tag/{tag}",
+        "assetName": f"fiw2-v{latest}.zip", "assetUrl": asset_url, "sha256": sha,
+    }
+
+
+def _stage_checked_update(cfg: dict[str, Any], settings: dict[str, Any], state: dict[str, Any],
+                          latest: str, stage: bool | None) -> dict[str, Any]:
+    state["hasUpdate"] = is_newer(latest, paths.read_version())
+    _write_json(_state_file(), state)
+    should_stage = bool(settings.get("autoStage", True)) if stage is None else stage
+    if state["hasUpdate"] and should_stage:
+        try:
+            staged_res = stage_update(str(latest), str(state.get("assetUrl") or ""), state.get("sha256"),
+                                      str(state.get("assetName") or ""))
+            auto_apply = bool(settings.get("autoApply", True))
+            state["autoApply"] = auto_apply
+            state["stagedSource"] = staged_res.get("source")
+            if auto_apply and staged_res.get("staged"):
+                state["staged"] = True
+                state["stagedVersion"] = str(latest)
+                state["restarting"] = _schedule_auto_restart()
+                state["autoApplyAt"] = _now()
+            _write_json(_state_file(), state)
+        except Exception as exc:  # staging failure must not kill the check result
+            state["error"] = f"更新包下载/暂存失败: {exc}"
+            _write_json(_state_file(), state)
+    return state
+
+
+def _check_gitcode_update(cfg: dict[str, Any], settings: dict[str, Any], stage: bool | None,
+                          min_version: str | None = None) -> dict[str, Any]:
+    repo = _gitcode_repo(settings)
+    if not repo:
+        raise RuntimeError("未配置 GitCode 备用仓库")
+    info = _gitcode_release_info(repo)
+    if min_version:
+        try:
+            if is_newer(str(min_version), str(info["version"])):
+                raise RuntimeError(f"GitCode 备用源最新为 v{info['version']}，低于 GitHub 的 v{min_version}")
+        except ValueError:
+            pass
+    state: dict[str, Any] = {
+        "enabled": True, "repo": repo, "source": "gitcode", "gitcodeRepo": repo,
+        "checkedAt": _now(), "error": None, "hasUpdate": False,
+        "latest": info["version"], "releaseName": info["releaseName"], "notes": info["notes"],
+        "publishedAt": info["publishedAt"], "htmlUrl": info["htmlUrl"],
+        "assetName": info["assetName"], "assetUrl": info["assetUrl"], "assetSize": None,
+        "sha256": info["sha256"],
+    }
+    _stage_checked_update(cfg, settings, state, str(info["version"]), stage)
+    return get_state()
+
+
 def check_update(force: bool = False, config: dict[str, Any] | None = None, stage: bool | None = None) -> dict[str, Any]:
-    """Check GitHub Releases for a newer version. Throttled unless force=True."""
+    """Check GitHub Releases for a newer version; fall back to the GitCode mirror. Throttled unless force=True."""
     with _LOCK:
         cfg = config if config is not None else _config.load_tools_config()
         settings = _update_settings(cfg)
@@ -286,59 +414,56 @@ def check_update(force: bool = False, config: dict[str, Any] | None = None, stag
                 pass
 
         repo = str(settings.get("repo", "")).strip()
+        state: dict[str, Any] = {"enabled": True, "repo": repo, "checkedAt": _now(), "error": None, "hasUpdate": False,
+                                 "source": "github"}
+        github_error = ""
         if not repo or "/" not in repo:
-            return _merge_state({"enabled": True, "hasUpdate": False, "error": "未配置更新仓库", "checkedAt": _now()})
-        api = f"https://api.github.com/repos/{repo}/releases/latest"
-        state: dict[str, Any] = {"enabled": True, "repo": repo, "checkedAt": _now(), "error": None, "hasUpdate": False}
+            github_error = "未配置更新仓库"
+        else:
+            api = f"https://api.github.com/repos/{repo}/releases/latest"
+            try:
+                body = json.loads(_http_get_bytes(api).decode("utf-8"))
+                tag = str(body.get("tag_name") or "").strip()
+                latest = tag[1:] if tag.lower().startswith("v") else tag
+                if not latest:
+                    raise RuntimeError("release 缺少 tag_name")
+                state["latest"] = latest
+                state["releaseName"] = str(body.get("name") or "")
+                state["notes"] = (str(body.get("body") or ""))[:6000]
+                state["publishedAt"] = str(body.get("published_at") or "")
+                state["htmlUrl"] = str(body.get("html_url") or "")
+                assets = body.get("assets") or []
+                asset = _select_asset(assets, _asset_pattern(cfg))
+                if asset is None:
+                    raise RuntimeError("release 中没有找到可用的更新包")
+                expected = _resolve_expected_sha256(asset, assets)
+                state.update({
+                    "assetName": asset.get("name"),
+                    "assetUrl": asset.get("browser_download_url"),
+                    "assetSize": asset.get("size"),
+                    "sha256": expected,
+                })
+                _stage_checked_update(cfg, settings, state, str(latest), stage)
+                if state.get("error"):
+                    github_error = str(state["error"])
+                else:
+                    return get_state()
+            except urllib.error.HTTPError as exc:
+                github_error = "仓库尚未发布 Release" if exc.code == 404 else f"GitHub API HTTP {exc.code}"
+            except Exception as exc:  # noqa: BLE001
+                github_error = str(exc)
+
+        # GitHub check failed (or GitHub download/staging failed): try the GitCode mirror.
         try:
-            body = json.loads(_http_get_bytes(api).decode("utf-8"))
-            tag = str(body.get("tag_name") or "").strip()
-            latest = tag.lstrip("v") if tag else ""
-            if not latest:
-                raise RuntimeError("release 缺少 tag_name")
-            state["latest"] = latest
-            state["releaseName"] = str(body.get("name") or "")
-            state["notes"] = (str(body.get("body") or ""))[:6000]
-            state["publishedAt"] = str(body.get("published_at") or "")
-            state["htmlUrl"] = str(body.get("html_url") or "")
-            assets = body.get("assets") or []
-            asset = _select_asset(assets, _asset_pattern(cfg))
-            if asset is None:
-                raise RuntimeError("release 中没有找到可用的更新包")
-            expected = _resolve_expected_sha256(asset, assets)
-            state.update({
-                "assetName": asset.get("name"),
-                "assetUrl": asset.get("browser_download_url"),
-                "assetSize": asset.get("size"),
-                "sha256": expected,
-            })
-            state["hasUpdate"] = is_newer(latest, paths.read_version())
-            _write_json(_state_file(), state)
-            should_stage = bool(settings.get("autoStage", True)) if stage is None else stage
-            if state["hasUpdate"] and should_stage:
-                try:
-                    staged_res = stage_update(str(latest), str(asset.get("browser_download_url")), expected, str(asset.get("name")))
-                    auto_apply = bool(settings.get("autoApply", True))
-                    state["autoApply"] = auto_apply
-                    if auto_apply and staged_res.get("staged"):
-                        state["staged"] = True
-                        state["stagedVersion"] = str(latest)
-                        state["restarting"] = _schedule_auto_restart()
-                        state["autoApplyAt"] = _now()
-                    _write_json(_state_file(), state)
-                except Exception as exc:  # staging failure must not kill the check result
-                    state["error"] = f"更新包下载/暂存失败: {exc}"
-                    _write_json(_state_file(), state)
-            return get_state()
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                state["note"] = "仓库尚未发布 Release"
-            else:
-                state["error"] = f"GitHub API HTTP {exc.code}"
-            _write_json(_state_file(), state)
-            return get_state()
-        except Exception as exc:
-            state["error"] = str(exc)
+            if not _gitcode_repo(settings):
+                raise RuntimeError("未配置 GitCode 备用仓库")
+            _check_gitcode_update(cfg, settings, stage, min_version=str(state.get("latest") or "") or None)
+            reason = f"GitHub 更新失败: {github_error}" if github_error else "GitHub 更新不可用"
+            merged = _merge_state({"fallbackReason": reason})
+            return merged
+        except Exception as gc_exc:  # noqa: BLE001
+            state["error"] = f"GitHub 更新失败: {github_error or '未知错误'}；GitCode 备用也失败: {gc_exc}"
+            state["source"] = "none"
             _write_json(_state_file(), state)
             return get_state()
 
@@ -379,8 +504,43 @@ def _mirror_download_url(mirror: str, filename: str, version: str = "") -> str:
     return base.rstrip("/") + "/" + urllib.parse.quote(filename)
 
 
+def _asset_source(url: str) -> str:
+    try:
+        host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    except Exception:  # noqa: BLE001
+        host = ""
+    if host == "github.com" or host.endswith(".github.com") or host.endswith("githubusercontent.com"):
+        return "github"
+    if host == "gitcode.com" or host.endswith(".gitcode.com"):
+        return "gitcode"
+    return "asset"
+
+
+def _download_headers(source: str) -> dict[str, str]:
+    return _headers() if source == "github" else _plain_headers()
+
+
+def _download_verify(url: str, dest: Path, expected_sha256: str | None, source: str) -> str:
+    dest.unlink(missing_ok=True)
+    req = urllib.request.Request(url, headers=_download_headers(source))
+    total = 0
+    with urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT) as resp, dest.open("wb") as fh:
+        while True:
+            chunk = resp.read(64 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > _MAX_DOWNLOAD_BYTES:
+                raise RuntimeError("更新包超过大小上限")
+            fh.write(chunk)
+    actual = _sha256_file(dest)
+    if expected_sha256 and actual.lower() != expected_sha256.lower():
+        raise RuntimeError(f"更新包 SHA-256 校验失败（期望 {expected_sha256}，实际 {actual}）")
+    return actual
+
+
 def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: str = "") -> dict[str, Any]:
-    """Download the release asset (mirror first if configured, then GitHub), verify it, unpack into updates/staged/<version>."""
+    """Download (mirror → primary asset → GitCode fallback), verify SHA-256, unpack into updates/staged/<version>."""
     with _LOCK:
         paths.ensure_dirs()
         updates = paths.updates_dir()
@@ -398,14 +558,15 @@ def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: s
             filename = "update.zip"
         tmp_zip = download_dir / f"{version}-{filename}.part"
         final_zip = download_dir / f"{version}-{filename}"
-        candidates: list[tuple[str, str]] = []
         try:
-            mirror = str(_update_settings().get("mirror", "") or "").strip()
+            settings = _update_settings()
         except Exception:  # noqa: BLE001
-            mirror = ""
+            settings = {}
+        mirror = str(settings.get("mirror", "") or "").strip()
+        candidates: list[tuple[str, str, str | None]] = []
         if mirror:
             try:
-                candidates.append(("mirror", _mirror_download_url(mirror, filename, version)))
+                candidates.append(("mirror", _mirror_download_url(mirror, filename, version), sha256))
             except Exception as exc:  # noqa: BLE001
                 log_path = updates / "auto_restart.log"
                 try:
@@ -413,36 +574,49 @@ def stage_update(version: str, asset_url: str, sha256: str | None, asset_name: s
                         fh.write(f"[{_now()}] mirror ignored: {exc}\n")
                 except Exception:  # noqa: BLE001
                     pass
-        candidates.append(("github", asset_url))
+        if asset_url:
+            candidates.append((_asset_source(asset_url), asset_url, sha256))
+        seen_urls: set[str] = set()
+        deduped: list[tuple[str, str, str | None]] = []
+        for item in candidates:
+            if item[1] in seen_urls:
+                continue
+            seen_urls.add(item[1])
+            deduped.append(item)
 
         last_exc: Exception | None = None
         used_source = ""
         actual = ""
-        for source, url in candidates:
+        for source, url, expected in deduped:
             try:
-                tmp_zip.unlink(missing_ok=True)
-                req = urllib.request.Request(url, headers=_headers())
-                total = 0
-                with urllib.request.urlopen(req, timeout=_DOWNLOAD_TIMEOUT) as resp, tmp_zip.open("wb") as fh:
-                    while True:
-                        chunk = resp.read(64 * 1024)
-                        if not chunk:
-                            break
-                        total += len(chunk)
-                        if total > _MAX_DOWNLOAD_BYTES:
-                            raise RuntimeError("更新包超过大小上限")
-                        fh.write(chunk)
-                actual = _sha256_file(tmp_zip)
-                if sha256 and actual.lower() != sha256.lower():
-                    raise RuntimeError(f"更新包 SHA-256 校验失败（期望 {sha256}，实际 {actual}）")
+                actual = _download_verify(url, tmp_zip, expected, source)
                 used_source = source
                 break
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 tmp_zip.unlink(missing_ok=True)
                 continue
+
+        # GitCode backup: even when GitHub's release metadata worked, its asset
+        # download can fail on restricted networks. Fetch the matching GitCode
+        # release (with its own published archive SHA-256) and verify that.
         if not used_source:
-            raise RuntimeError(f"更新包下载失败（镜像与 GitHub 均不可用/校验失败）: {last_exc}")
+            gc_repo = _gitcode_repo(settings)
+            if gc_repo:
+                try:
+                    gc_info = _gitcode_release_info(gc_repo, version)
+                    gc_url = str(gc_info["assetUrl"])
+                    if gc_url not in seen_urls:
+                        try:
+                            actual = _download_verify(gc_url, tmp_zip, str(gc_info["sha256"]), "gitcode")
+                            used_source = "gitcode"
+                        except Exception as exc:  # noqa: BLE001
+                            last_exc = exc
+                            tmp_zip.unlink(missing_ok=True)
+                except Exception as exc:  # noqa: BLE001
+                    last_exc = exc
+        if not used_source:
+            raise RuntimeError(f"更新包下载失败（镜像、GitHub、GitCode 均不可用或校验失败）: {last_exc}")
         os.replace(tmp_zip, final_zip)
 
         if staged_dir.exists():

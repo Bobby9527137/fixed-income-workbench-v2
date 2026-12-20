@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.5.5 (2026-12-20)
+
+**GitCode 备用更新源（GitHub 不可用时自动回退）**：
+
+- **GitCode 备用仓库**：新增设置 `update.gitcodeRepo`（默认 `Keen-neeK/fixed-income-workbench-v2`，可在设置 → 自动更新中修改或留空禁用）。GitHub API 检查失败时，自动读取 GitCode 最新 Release；GitHub 更新包下载/校验失败时，`stage_update` 也会继续尝试 GitCode 的对应版本归档。
+- **独立校验**：GitCode 源码归档与 GitHub 发布 zip 字节不同，不能复用 GitHub SHA-256。GitCode Release 发行说明中写入 `SHA256SUMS: <64位sha>  fiw2-vX.Y.Z.zip` 标记，工作台用该标记校验 GitCode 源码归档；缺少标记时拒绝使用，避免无校验更新。
+- **新增发布脚本** `scripts/publish_gitcode.py`：下载 GitCode 对应 tag 的源码归档 → 校验归档结构（`app/main.py`、`VERSION`）→ 计算 SHA-256 → 创建/刷新 GitCode Release 并写入校验标记。后续发布流程：推送 tag 到 GitCode → 运行该脚本（需要 `FIW2_GITCODE_TOKEN`）。
+- **凭据隔离**：下载镜像/GitCode 时使用无 GitHub Token 的请求头；GitHub Token 不会发送给第三方镜像或 GitCode。
+- **测试**：新增 `tests/test_v055_features.py`（8 条：默认设置、校验标记解析、GitCode release 读取、缺少标记拒绝、GitHub API 失败回退、GitCode 错误信息、下载回退与解包、Token 隔离）；全套单测通过。
+- 版本号、安装器默认 tag、文档更新到 `v0.5.5`。
+
 ## v0.5.4 (2026-12-20)
 
 **自动更新提速 + 内置教程中心 + 远程协助 + 快速开始一键完整覆盖安装**：

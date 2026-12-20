@@ -1,6 +1,8 @@
-# 更新包镜像候选（v0.5.4 调研）
+# 更新包镜像候选（v0.5.5 起含 GitCode 备用源）
 
-更新包 `fiw2-vX.Y.Z.zip` 只有约 176 KB；版本元数据、SHA-256 仍由 GitHub Release API 提供，只有 zip 下载允许走镜像。设置路径：**设置 → 自动更新 → 更新镜像地址（可选）**。
+更新包 `fiw2-vX.Y.Z.zip` 只有约 200 KB；版本元数据、SHA-256 通常由 GitHub Release API 提供，静态镜像只负责 zip 下载。设置路径：**设置 → 自动更新 → 更新镜像地址（可选）** 与 **GitCode 备用仓库**。
+
+> **GitCode 已是内置备用源（v0.5.5）**：GitHub API 检查失败或 zip 下载/校验失败时自动改用 `https://gitcode.com/Keen-neeK/fixed-income-workbench-v2`。GitCode 使用对应 tag 的源码归档（含 `app/` 与 `VERSION`），其 SHA-256 与 GitHub zip 不同，因此由 `scripts/publish_gitcode.py` 将归档哈希写入 GitCode Release 说明的 `SHA256SUMS: <hash>  fiw2-vX.Y.Z.zip` 行；工作台用该标记校验。见 [UPDATE.md](UPDATE.md)。
 
 镜像地址支持：
 
@@ -33,4 +35,4 @@
 2. **零部署临时**：使用公共 gh-proxy 模板（上方示例）；只作备用，若失效清空镜像地址即可回到 GitHub。
 3. **仅两人私有**：把 zip 放到其中一台常开的 Mac 的静态目录，用 Tailscale 私网访问；工作台设置相同的镜像地址即可。
 
-> 镜像只应提供更新包文件本身；凭据、Token、用户数据不要放进镜像。工作台仍会向 GitHub API 获取最新版本信息与 SHA-256，再用镜像文件做校验。
+> 镜像只应提供更新包文件本身；凭据、Token、用户数据不要放进镜像。静态镜像由 GitHub API 提供版本信息与 SHA-256；GitCode 备用源则使用 GitCode Release 中的独立 SHA-256 标记校验其源码归档。

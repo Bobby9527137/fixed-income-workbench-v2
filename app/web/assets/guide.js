@@ -121,10 +121,11 @@ python3 -m app.mcp_server</pre>
       html: `
         <h3>自动更新</h3>
         <p>默认开启：启动/页面访问/后台定时检查 → 下载 → SHA-256 校验 → 暂存 → macOS LaunchAgent 自动重启本地服务 → 页面自动刷新。无需重启电脑。设置页可关闭「自动应用并重启服务」改为下次启动生效。</p>
+        <p>更新优先使用 GitHub；如果 GitHub API、更新包下载或校验失败，会自动改用 GitCode 备用仓库（设置 → 自动更新 →「GitCode 备用仓库」，默认 <code>Keen-neeK/fixed-income-workbench-v2</code>）。GitCode Release 的发行说明需包含 <code>SHA256SUMS: &lt;hash&gt;  fiw2-vX.Y.Z.zip</code> 标记，工作台会用该标记校验 GitCode 源码归档；官方发布的 <code>scripts/publish_gitcode.py</code> 会自动生成。</p>
         <p>日志：<code>~/.fiw2/updates/auto_restart.log</code>；失败时可查看 <code>~/Library/Logs/fixed-income-workbench.err.log</code>。手动检查可点击右上角/左下角版本号，或在设置页点「检查更新」。</p>
         <h3>更新镜像（可选）</h3>
-        <p>如果直连 GitHub 下载慢，可在设置 → 自动更新 →“更新镜像地址”填入一个静态文件目录，例如 <code>https://your-mirror.example/fiw2/</code>；工作台会先尝试下载 <code>该地址/fiw2-vX.Y.Z.zip</code>，校验 SHA-256 失败或不可用时自动回退 GitHub。也可以使用模板：<code>https://your-mirror.example/{asset}</code>。</p>
-        <p>镜像只需要放当前版本的 <code>fiw2-vX.Y.Z.zip</code>；模板还支持 <code>{asset}</code>、<code>{name}</code>、<code>{version}</code>、<code>{tag}</code>，例如公共 GitHub 代理可写成 <code>https://gh-proxy.com/https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v{version}/{asset}</code>（公共代理可用性会变化，仅作备用）。版本元数据和 SHA-256 仍由 GitHub Release API 提供。</p>
+        <p>如果直连 GitHub 下载慢，可在设置 → 自动更新 →“更新镜像地址”填入一个静态文件目录，例如 <code>https://your-mirror.example/fiw2/</code>；工作台会先尝试下载 <code>该地址/fiw2-vX.Y.Z.zip</code>，校验 SHA-256 失败或不可用时自动回退 GitHub 与 GitCode 备用源。也可以使用模板：<code>https://your-mirror.example/{asset}</code>。</p>
+        <p>镜像只需要放当前版本的 <code>fiw2-vX.Y.Z.zip</code>；模板还支持 <code>{asset}</code>、<code>{name}</code>、<code>{version}</code>、<code>{tag}</code>，例如公共 GitHub 代理可写成 <code>https://gh-proxy.com/https://github.com/Bobby9527137/fixed-income-workbench-v2/releases/download/v{version}/{asset}</code>（公共代理可用性会变化，仅作备用）。正常情况下版本元数据和 SHA-256 由 GitHub Release API 提供；GitHub 不可用时改用 GitCode Release 及其发行说明里的独立 SHA-256 标记。</p>
         <p>可选托管：自建静态服务器/NAS、Cloudflare R2/Workers、Gitee/GitCode/GitLab/Codeberg 仓库附件或 Pages（需把 zip 放到静态可访问地址），或把 zip 放进仓库后用 jsDelivr 等 CDN 直接取文件；公共 GitHub 代理（gh-proxy 等）不保证长期稳定，不建议作为唯一来源。</p>
       `,
     },

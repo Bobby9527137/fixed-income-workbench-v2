@@ -516,6 +516,13 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
                 for key in ("checkOnLaunch", "checkOnVisit", "autoStage", "autoApply"):
                     if key in patch:
                         clean[key] = bool(patch[key])
+                if "gitcodeRepo" in patch:
+                    gc_repo = str(patch["gitcodeRepo"] or "").strip()
+                    if gc_repo and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", gc_repo):
+                        raise ValueError("gitcodeRepo 必须形如 owner/name")
+                    if len(gc_repo) > 160:
+                        raise ValueError("gitcodeRepo 过长")
+                    clean["gitcodeRepo"] = gc_repo
                 if "mirror" in patch:
                     mirror = str(patch["mirror"] or "").strip()
                     if mirror and not re.match(r"^https?://", mirror, re.I):

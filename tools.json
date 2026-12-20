@@ -8,6 +8,7 @@
   "update": {
     "enabled": true,
     "repo": "Bobby9527137/fixed-income-workbench-v2",
+    "gitcodeRepo": "Keen-neeK/fixed-income-workbench-v2",
     "assetGlob": "fiw2-v*.zip",
     "checkOnLaunch": true,
     "checkOnVisit": true,
